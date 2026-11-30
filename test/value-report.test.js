@@ -303,6 +303,59 @@ test("value report carries the paired memory-economics receipt from eval reports
   assert.equal(ambiguous.cost_per_passing_task.memory_economics.excluded_multi_baseline_reports, 1);
 });
 
+test("value report aggregates token_savings events by feature and renders a ledger", async () => {
+  const root = await makeRoot("agentify-value-savings-");
+  const now = new Date("2025-01-10T00:00:00.000Z");
+
+  // Two features, three events; one is a measured (non-estimated) event.
+  await recordValueEvent(root, { type: "token_savings", feature: "injectionGate", tokens_before: 120, tokens_after: 40, tokens_saved: 80, estimated: true });
+  await recordValueEvent(root, { type: "token_savings", feature: "injectionGate", tokens_before: 60, tokens_after: 60, tokens_saved: 0, estimated: true });
+  await recordValueEvent(root, { type: "token_savings", feature: "compactOutput", tokens_before: 200, tokens_after: 50, tokens_saved: 150, estimated: false });
+
+  const report = await buildValueReport(root, { days: 7, now });
+  const savings = report.token_savings;
+  assert.equal(savings.events, 3);
+  assert.equal(savings.tokens_before, 380);
+  assert.equal(savings.tokens_after, 150);
+  assert.equal(savings.tokens_saved, 230);
+  assert.equal(savings.estimated, true);
+  // Sorted by tokens_saved descending: compactOutput (150) before injectionGate (80).
+  assert.equal(savings.by_feature[0].feature, "compactOutput");
+  assert.equal(savings.by_feature[0].tokens_saved, 150);
+  assert.equal(savings.by_feature[0].estimated, false);
+  assert.equal(savings.by_feature[1].feature, "injectionGate");
+  assert.equal(savings.by_feature[1].events, 2);
+  assert.equal(savings.by_feature[1].tokens_saved, 80);
+
+  const text = renderValueReport(report);
+  assert.match(text, /Token savings:/);
+  assert.match(text, /230 token\(s\) saved across 3 event\(s\) \(380 → 150\) — estimated \(~4 chars\/token\)/);
+  assert.match(text, /Compact command output: 150 saved across 1 event\(s\)/);
+  assert.match(text, /Per-prompt injection gate: 80 saved across 2 event\(s\)/);
+
+  const html = renderValueHtml(report);
+  assert.match(html, /<h2>Token savings<\/h2>/);
+  assert.match(html, /Token savings by intervention — estimated \(~4 chars\/token\)/);
+  assert.match(html, /Compact command output/);
+  assert.doesNotMatch(html, /<script>/);
+});
+
+test("value report handles zero token_savings events gracefully", async () => {
+  const root = await makeRoot("agentify-value-nosavings-");
+  const now = new Date("2025-01-10T00:00:00.000Z");
+  const report = await buildValueReport(root, { days: 7, now });
+  assert.equal(report.token_savings.events, 0);
+  assert.equal(report.token_savings.tokens_saved, 0);
+  assert.deepEqual(report.token_savings.by_feature, []);
+
+  const text = renderValueReport(report);
+  assert.match(text, /Token savings:\n- none recorded/);
+
+  const html = renderValueHtml(report);
+  assert.match(html, /No token-saving interventions were recorded in this window\./);
+  assert.doesNotMatch(html, /<script>/);
+});
+
 test("value CLI writes a self-contained HTML artifact and validates options", async () => {
   const root = await makeRoot("agentify-value-cli-");
   await runCli(["value", "--days", "7", "--format", "html", "--root", root]);

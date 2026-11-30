@@ -37,13 +37,12 @@ const MCP_CACHE_HINT = { ttlMs: 300000, cacheScope: "private" };
 // description sets (a/b) so the ablation keeps varying description wording
 // only — changing these instructions is a product change, not an ablation arm.
 export const MCP_SERVER_INSTRUCTIONS = [
-  "Agentify holds this repository's durable cross-session memory and structural index. Reach for these tools at these moments, without waiting to be asked:",
-  "- Starting a task: call ctx_load (or ctx_match with the task description) before rediscovering the project — earlier sessions may already hold the answer.",
-  "- Before proposing, endorsing, or implementing a technical direction: call ctx_decisions so you do not re-litigate a settled choice.",
-  "- Before editing an unfamiliar symbol or file: call query (def/refs/callers/impacts) instead of broad text searches.",
-  "- Before declaring a change done: call risk for blast radius, then test_select to run only the affected tests.",
-  "- When you learn a durable gotcha or make a decision worth keeping: call ctx_note.",
-  "- Wrapping up a long task: call ctx_handoff so the next session starts warm.",
+  "Agentify is this repository's cross-session memory and structural index. Reach for these tools without waiting to be asked:",
+  "- Starting a task: ctx_load (or ctx_match with the task) before rediscovering the project.",
+  "- Before choosing a technical direction: ctx_decisions, so a settled choice is not relitigated.",
+  "- Before editing an unfamiliar symbol or file: query (def/refs/callers/impacts) instead of broad text search.",
+  "- Before declaring a change done: call risk for blast radius, then test_select for only the affected tests.",
+  "- On a durable gotcha or decision: ctx_note. Wrapping up a long task: ctx_handoff.",
 ].join("\n");
 
 const MCP_TOOL_INPUTS = {

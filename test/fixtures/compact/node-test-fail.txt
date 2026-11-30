@@ -1,0 +1,67 @@
+✔ adds numbers (0.962334ms)
+✖ this one fails (0.898167ms)
+✖ throws deep (0.088458ms)
+✔ filler pass 0 (0.106167ms)
+✔ filler pass 1 (0.059833ms)
+✔ filler pass 2 (0.067708ms)
+✔ filler pass 3 (0.058667ms)
+✔ filler pass 4 (0.046667ms)
+✔ filler pass 5 (0.056791ms)
+✔ filler pass 6 (0.104583ms)
+✔ filler pass 7 (0.067417ms)
+✔ filler pass 8 (0.051583ms)
+✔ filler pass 9 (0.040083ms)
+✔ filler pass 10 (0.03125ms)
+✔ filler pass 11 (0.041417ms)
+✔ filler pass 12 (0.048084ms)
+✔ filler pass 13 (0.036625ms)
+✔ filler pass 14 (0.0235ms)
+✔ filler pass 15 (0.055583ms)
+✔ filler pass 16 (0.040333ms)
+✔ filler pass 17 (0.034333ms)
+✔ filler pass 18 (0.026291ms)
+✔ filler pass 19 (0.020209ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 21
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 60.004625
+
+✖ failing tests:
+
+test at ../../../../../../../../private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:4:1
+✖ this one fails (0.898167ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  41 !== 42
+  
+      at TestContext.<anonymous> (file:///private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:4:39)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 41,
+    expected: 42,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at ../../../../../../../../private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:5:1
+✖ throws deep (0.088458ms)
+  Error: boom from inner
+      at inner (file:///private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:8:26)
+      at deep (file:///private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:7:19)
+      at TestContext.<anonymous> (file:///private/tmp/claude-549990265/-Users-ranveer-kumar-Projects-agent-project-agentify/b0ce33bc-5d8f-41de-8b1b-615c490ba678/scratchpad/failing.test.js:5:29)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:960:18)
+      at Test.postRun (node:internal/test_runner/test:1522:19)
+      at Test.run (node:internal/test_runner/test:1447:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:960:7)

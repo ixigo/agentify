@@ -53,6 +53,8 @@ agentify install
    - `SessionStart` runs `agentify ctx load --hook` and injects a context pointer (or digest) into the new session.
    - `UserPromptSubmit` runs `agentify ctx match --hook` to inject only context related to each prompt.
    - `PreToolUse` (Bash) runs `agentify ctx precheck --hook` to warn before repeating a previously-failed command.
+   - `PreToolUse` (`Read`/`Grep`) runs `agentify ctx guard --hook` — **only when opted in** via `tokenSavings.rereadGuard` or `tokenSavings.searchRedirect` — to deny a redundant reread or redirect a whole-repo identifier search to the index (see Live token-saving guards).
+   - `PreCompact` runs `agentify ctx precompact --hook` to write a dense per-session handoff that the next `SessionStart(compact)` injects in place of the full digest.
    - `PostToolUse` (file edits and Bash) runs `agentify ctx track --hook` to record activity and command failures.
    - `PostToolUse` (`ExitPlanMode`) runs `.claude/hooks/plan-to-html.mjs` to save approved plans as standalone files under `plans/`.
    - `SessionEnd` records the session close and triggers the background session summary.
@@ -108,7 +110,9 @@ Per-task context (`relevant` mode) is selected under an explicit token budget, n
 agentify ctx explain "fix the payment gateway retries"   # dry run: policy, budget, every include/skip reason
 ```
 
-`ctx explain` costs nothing (no provider call), never marks items as seen, and shows the governing profile, the effective budget with its source and reason, and each candidate's score, age, estimated tokens, and decision (`within_budget`, `truncated_to_fit`, `over_budget`, `stale_refs`, `seen_this_session`, `below_min_score`, `exceeds_max_age`).
+`ctx explain` costs nothing (no provider call), never marks items as seen, and shows the governing profile, the effective budget with its source and reason, the gate decision, and each candidate's score, age, estimated tokens, and decision (`within_budget`, `truncated_to_fit`, `over_budget`, `stale_refs`, `seen_this_session`, `below_gate`, `followup_prompt`, `below_min_score`, `exceeds_max_age`).
+
+**Per-prompt injection gate** (feature `injectionGate`, on by default): the first prompt of a session always sees full matching, but on *follow-up* prompts the bar rises so marginally-related items stop being re-injected every turn. A candidate must clear a fraction of the top candidate's score plus a small absolute floor, else it is dropped as `below_gate`; failures and decisions with strong lexical overlap are exempt. A follow-up that is a bare acknowledgement or continuation ("yes", "do it", "continue", "go ahead") skips injection entirely (`followup_prompt`). The saving (what would have been injected minus what was) is recorded as a `token_savings` value event and surfaced by `agentify value`. Disable with `tokenSavings.injectionGate: false` or `AGENTIFY_TOKEN_SAVINGS=off`.
 
 ```yaml
 context:
@@ -132,6 +136,8 @@ Rules the selector guarantees:
 With no explicit `maxInjectedTokens`, the documented default is **1200 tokens** — and the effective budget participates in the optimization profile (see `agentify models`): `cost` moves to the smallest evaluated budget that meets its quality floor, `balanced` to the best measured cost per pass, and `performance` to a larger budget only when ablation evidence shows a pass-rate gain. Evidence comes from local `agentify eval` runs with `context_ablations` (below); with insufficient evidence every profile keeps the default. `AGENTIFY_CTX_BUDGET` and `AGENTIFY_CTX_INJECTION` env vars override budget and mode per process (used by eval ablations).
 
 Every injection records telemetry (`context_injection` value events): candidates, selected/skipped reasons, scores, ages, chars/tokens, suppression-as-seen, match latency, profile, and budget — surfaced by `agentify value` and eval reports.
+
+`agentify value` also renders a **Token savings** ledger that aggregates `token_savings` value events by feature (events, total tokens before/after/saved), labelled "estimated (~4 chars/token)" when the totals rest on estimates, and says *none recorded* when no interventions fired. Savings appear in the text, JSON, and HTML outputs.
 
 ### Measuring context ROI (eval ablations)
 
@@ -191,6 +197,16 @@ since, try a different approach instead of retrying it as-is.
 Warnings are deduplicated per session and never fire for failures the current session already saw (the agent was there). Check manually with `agentify ctx precheck "<command>"`.
 
 **When to care:** you don't run anything — it's automatic once installed. It matters most for expensive commands (migrations, deploys, long test suites) where a doomed retry costs minutes.
+
+## Live token-saving guards
+
+Three `PreToolUse`/`PreCompact` interventions (Claude Code only) keep redundant content out of the context window. The PreCompact handoff is on by default. The reread guard and search redirect are **opt-in**: set `tokenSavings.rereadGuard: true` and/or `tokenSavings.searchRedirect: true` and re-run `agentify install`, which then adds the `Read|Grep` hook. They are off by default because that hook adds a process start (~170 ms) to every Read/Grep, and in measured real sessions they fired rarely (3 identical rereads in 329 reads; models mostly search with piped `grep … | head` or files-only Grep). The Bash `grep -r`/`rg` redirect rides on the existing Bash precheck hook and follows the same `searchRedirect` switch. Each is an independent kill switch under `tokenSavings` in `.agentify.yaml`, and `AGENTIFY_TOKEN_SAVINGS` overrides per process (`off` disables all, `on` enables all, or a comma list enables only those named) so `agentify eval` can measure each in isolation. Every intervention **fails open** — any error exits 0 with no output, so a guard can never block a tool call — and every denial is reversible by an **escape hatch**: repeating the exact same call once is always allowed.
+
+- **Reread guard** (`rereadGuard`, `Read`): denies an identical re-read of a file that has not changed (mtime + size + SHA-1) since the agent read it earlier this session, with a reason pointing back to the content already in context. Reads are tracked per `(session, agent)`, so a subagent is never denied a file only its parent read, and tracking is reset on compaction/clear. Claude Code 2.1.332 does **not** stub unchanged rereads itself, so this is a real (if infrequent) saving and a guard against runaway reread loops.
+- **Search redirect** (`searchRedirect`, `Grep` and standalone Bash `grep -r`/`rg`): when the structural index is fresh and a whole-repo `Grep` (content mode) searches for a plain identifier, Agentify answers from the index (def + refs, file:line) and denies the raw search **only** when that answer looks complete and is much smaller than the estimated grep output. On a measured sample this was ~82% fewer tokens with the same definition sites; otherwise the search runs untouched (adding context would cost tokens, not save them).
+- **PreCompact handoff** (`precompactHandoff`): just before compaction, a dense per-session handoff (files touched with edit counts, commands and failures, notes/decisions, ~600 tokens) is written and the reread guard is reset. The next `SessionStart(compact)` injects that handoff **instead of** the full cross-session digest, so post-compaction context is focused and smaller.
+
+Savings are recorded as `token_savings` value events (estimated, ~4 chars/token) and totalled by `agentify value`.
 
 ## Session summaries
 
@@ -461,6 +477,8 @@ agentify delegate research "summarize how auth works here"
 
 Defaults: `quick`/`research` → Claude Haiku, `implement` → Claude Sonnet, `heavy` → Claude Fable (the `fable` alias, Fable 5.1 as of September 2026), `review` → Codex (its CLI default model, GPT-6 Astra on current Codex CLIs). If a route's CLI is missing, Agentify falls back to the other vendor at the same capability tier. Delegations are non-interactive and read-only unless `--write` is passed (`claude -p --permission-mode acceptEdits` / `codex exec --full-auto`). Override routes:
 
+A long delegate result is capped inline so it does not flood the calling agent's context: when the output exceeds `tokenSavings.delegateResultMaxChars` (default 4000) the inline copy keeps the head and tail, the full text is written to a private `.agentify/delegate-output/<run-id>.txt` (prompts are stored only as hashes, so the text lives outside `delegations.jsonl`), and a pointer line names the file. `--json` is never capped: it prints the full structured output. Pass `--full` to return everything inline, or set `tokenSavings.delegateResultMaxChars: 0` to disable.
+
 ```yaml
 models:
   routes:
@@ -524,6 +542,26 @@ models:
 ```
 
 Per-run overrides: `agentify delegate quick "…" --max-budget-usd 0.05 --max-turns 2 --effort low` (also on `agentify review`). Budget-stopped runs are reported distinctly from provider failures and timeouts, in both human and `--json` output.
+
+## Compact command output
+
+Test, build, install, lint, and `git log`/`diff` output is the largest token sink in an agent session. `agentify run` runs a command, prints a **compacted** version of its combined stdout+stderr, and exits with the child's exit code (signals map to `128+signal`):
+
+```
+agentify run --compact -- node --test test/*.test.js
+agentify run --raw     -- pnpm install        # verbatim, no compaction
+```
+
+Compaction keeps **every failure/error block**, the pass/fail summary lines, and the last ~30 lines; it dedupes repeated lines, collapses progress bars/spinners/ANSI and long stack traces, collapses runs of passing-test lines to a count, and elides low-signal middles with `[agentify: N lines elided]`. It is never longer than the raw output. When anything is elided the full stream is saved to a private `.agentify/output/<ts>-<hash>.log` (last ~50 kept) and the final line names it. Measured reductions on real commands: `git log` ~90%, `git diff` ~95%, a passing `node --test` suite ~85%, build logs ~45% — with every error line retained.
+
+When `tokenSavings.compactOutput` is enabled, the Claude Code / Codex `PreToolUse` Bash hook transparently rewrites a conservative allowlist of noisy commands (`npm|pnpm|yarn test|build|lint|install|ci`, `node --test`, `npx jest|vitest|tsc|eslint`, `jest`, `vitest`, `pytest`, `go test`, `cargo test|build`, `mvn`, `gradle`/`./gradlew`, `make`, un-limited `git log`) to run through `agentify run --compact`. It is skipped for watch/dev/start/interactive flags, output redirects, already-wrapped commands, and when `AGENTIFY_RAW=1` or the command contains `# agentify:raw`.
+
+The rewrite **never weakens your permission posture** — it preserves your existing policy exactly, keyed off the hook payload's `permission_mode`:
+
+- `bypassPermissions` / `auto`: the rewrite is applied with no `permissionDecision`, so your existing permission flow (or auto-mode's classifier) judges the readable rewritten command just as it would the original.
+- every other mode (`default`, `acceptEdits`, `plan`, …): the rewrite is applied only when the **original** command is a single segment (no `&&`, `||`, `;`, `|`, redirects, subshells) **and** it is explicitly allowed by a `Bash(...)` rule in your settings (`~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`) with no matching `deny`/`ask` rule. Project-level allow rules count only when you have accepted Claude Code's trust dialog for that folder (recorded in `~/.claude.json`), so an untrusted checkout cannot ship its own allow rules to get a command approved; deny/ask rules always count, including managed (enterprise) settings. In that case the hook emits `permissionDecision: "allow"`, equivalent to the original already being allowed. Otherwise the command is not rewritten and runs as-is. Agentify never auto-approves a command you did not already allow, and never a compound command.
+
+Disable per process with `AGENTIFY_TOKEN_SAVINGS=off` or globally with `tokenSavings.compactOutput: false`.
 
 ## Platform workflows
 

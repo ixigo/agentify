@@ -62,6 +62,9 @@ import {
 } from "./core/session-analysis/insights.js";
 import { getUpstreamRef, hasDiffSince } from "./core/git.js";
 import { describeModelRoutes, explainRoute, refreshModelCatalogIfNeeded, runDelegate } from "./core/models.js";
+import { runCompactCommand, splitRunArgv } from "./core/compact-run.js";
+import { capDelegateText, saveDelegateOutput } from "./core/delegate-cap.js";
+import { isTokenSavingEnabled, recordTokenSavings } from "./core/token-savings.js";
 import { defaultReadinessExec } from "./core/provider-readiness.js";
 import { classifyTaskIntent, loadRouteEvidence } from "./core/profiles.js";
 import { initEvalTask, listEvals, runEval } from "./core/eval.js";
@@ -602,7 +605,7 @@ export async function runCli(argv, _runtime = {}) {
 
   // Hook-invoked ctx commands run before config loading so they stay fast and
   // never fail, even outside an initialized repo.
-  if (command === "ctx" && args.hook === true && (subcommand === "track" || subcommand === "load" || subcommand === "match" || subcommand === "precheck")) {
+  if (command === "ctx" && args.hook === true && (subcommand === "track" || subcommand === "load" || subcommand === "match" || subcommand === "precheck" || subcommand === "guard" || subcommand === "precompact")) {
     if (hookWouldStrand) {
       return;
     }
@@ -917,6 +920,28 @@ export async function runCli(argv, _runtime = {}) {
         return;
       }
 
+      case "run": {
+        // Run a command through capture and print compacted output, saving the
+        // full stream when anything was elided. parseArgs mangles `--`, so the
+        // command after it is split from the untouched argv.
+        const { flags, command: commandParts, hasSeparator } = splitRunArgv(argv);
+        if (!hasSeparator) {
+          throw new Error("agentify run requires a command after `--`: agentify run [--compact] [--raw] -- <cmd...>");
+        }
+        const summary = await runCompactCommand(root, config, commandParts, {
+          compact: !flags.includes("--raw"),
+          raw: flags.includes("--raw"),
+          sid: args.session ? String(args.session) : null,
+          silent: config.json === true,
+          cwd: process.cwd(),
+        });
+        if (config.json) {
+          console.log(JSON.stringify(summary, null, 2));
+        }
+        process.exitCode = summary.exitCode;
+        return;
+      }
+
       case "delegate": {
         let kind = subcommand;
         if (!kind) {
@@ -949,6 +974,34 @@ export async function runCli(argv, _runtime = {}) {
           // matched rule in the explanation (human and JSON alike).
           result.intent = intent;
         }
+        // Delegate result cap: keep the inline result within the configured
+        // budget. The full text is saved to a private file (prompts are stored
+        // only as hashes, so the result text lives outside delegations.jsonl)
+        // and the inline version points at it. --full bypasses.
+        const delegateMaxChars = Number(config.tokenSavings?.delegateResultMaxChars ?? 4000);
+        let delegateOutput = typeof result.output === "string" ? result.output : "";
+        // --json prints the full structured output, so nothing is capped there
+        // (and no saving is recorded).
+        if (!result.dry_run && args.full !== true && config.json !== true && typeof result.output === "string"
+            && delegateMaxChars > 0 && result.output.length > delegateMaxChars
+            && isTokenSavingEnabled(config, "delegateResultCap")) {
+          const cap = capDelegateText(result.output, delegateMaxChars);
+          if (cap.truncated) {
+            const fullPath = await saveDelegateOutput(root, result.run_id, result.output);
+            result.truncated = true;
+            if (fullPath) result.full_output_path = fullPath;
+            const pointer = fullPath
+              ? `\n\n[agentify: result truncated ${cap.originalChars}→${cap.cappedChars} chars; full text: ${fullPath}]`
+              : `\n\n[agentify: result truncated ${cap.originalChars}→${cap.cappedChars} chars (pass --full to bypass)]`;
+            delegateOutput = `${cap.text}${pointer}`;
+            await recordTokenSavings(root, {
+              feature: "delegateResultCap",
+              before: result.output,
+              after: delegateOutput,
+              detail: { kind, run_id: result.run_id },
+            });
+          }
+        }
         if (config.json) {
           console.log(JSON.stringify(result, null, 2));
         } else if (result.dry_run) {
@@ -968,7 +1021,7 @@ export async function runCli(argv, _runtime = {}) {
             log(dim(`budget warning: ${result.budget_warning}`));
           }
           log("");
-          log(result.output || dim("(no output)"));
+          log(delegateOutput || dim("(no output)"));
           if (result.status === "budget_stopped") {
             log("");
             log(`Run stopped by its budget ceiling (${result.budget_stop_reason}); the result above may be partial. Raise the route limit or pass --max-budget-usd/--max-turns to allow more.`);

@@ -1,0 +1,1520 @@
+commit 04764ebdea1f4a92ccc6732e9643791b24664f3f
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Fri Nov 27 16:17:34 2026 +0530
+
+    fix(packages): stack the homepage comparison table into cards on phones
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ index.html      | 16 ++++++++--------
+ pages/bento.css | 12 ++++++++++++
+ 2 files changed, 20 insertions(+), 8 deletions(-)
+
+commit 9839f05b554bf58c6f2eefe154d843501bbb98db
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Fri Nov 27 16:12:55 2026 +0530
+
+    fix(packages): make site pages responsive on mobile
+    
+    The hero grid, the analyze report's split tables, mobile nav tap targets and
+    a few under-14px captions broke the layout on narrow screens. Scope the fixes
+    to the mobile breakpoints so the 1280 desktop render is byte-identical.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ pages/bento.css                     | 11 ++++++++++-
+ src/core/session-analysis/report.js |  2 +-
+ 2 files changed, 11 insertions(+), 2 deletions(-)
+
+commit ad5263536b8dcc85183fcdc0a98ca786a29f8c2b
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Fri Nov 27 15:48:47 2026 +0530
+
+    feat(packages): add agentify loop autonomous build runner
+    
+    Brief in, graded branch out: isolates a task in a worktree, iterates an agent
+    against acceptance gates under iteration/budget/time ceilings, and reports.
+    Extracts shared process and glob helpers from eval.js into proc.js and globs.js.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ README.md                      |    2 +
+ docs/README.md                 |   12 +
+ docs/loop.md                   |  268 +++++++++++
+ skills/loop-autopilot/SKILL.md |   92 ++++
+ src/core/cli-args.js           |    6 +-
+ src/core/cli-fast-paths.js     |    1 +
+ src/core/completion.js         |   38 ++
+ src/core/config.js             |    6 +
+ src/core/eval.js               |   71 +--
+ src/core/globs.js              |   32 ++
+ src/core/invocations.js        |    3 +-
+ src/core/loop-brief.js         |  545 +++++++++++++++++++++
+ src/core/loop-gates.js         |  600 +++++++++++++++++++++++
+ src/core/loop-report.js        |  373 +++++++++++++++
+ src/core/loop.js               | 1025 ++++++++++++++++++++++++++++++++++++++++
+ src/core/png.js                |  266 +++++++++++
+ src/core/proc.js               |  138 ++++++
+ src/core/skills.js             |    6 +
+ src/main.js                    |  162 +++++++
+ test/fixtures/png.js           |  126 +++++
+ test/loop-brief.test.js        |  255 ++++++++++
+ test/loop-gates.test.js        |  356 ++++++++++++++
+ test/loop.test.js              |  460 ++++++++++++++++++
+ test/png.test.js               |  130 +++++
+ 24 files changed, 4906 insertions(+), 67 deletions(-)
+
+commit 48fa75db8b71b62a9ea284404647a733d2b12b5e
+Merge: f2e945a b40a973
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Thu Nov 26 16:36:24 2026 +0530
+
+    Merge pull request #429 from ixigo/fix/427-arm64-sqlite-segfault
+    
+    fix(packages): stop arm64 install segfault and release 0.5.1
+
+commit b40a973472ca8f93e17ec71b1d761eb3ecda583e
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Thu Nov 26 16:34:54 2026 +0530
+
+    docs(packages): show v0.5.1 on the homepage
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ index.html | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit cc8435d512cd0718abe43a3b14aa501af48255d4
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Thu Nov 26 16:33:11 2026 +0530
+
+    chore(packages): release 0.5.1
+    
+    Patch release carrying the #427 fix: better-sqlite3 pinned to 12.x so
+    `agentify install` no longer segfaults on arm64 Linux with Node < 22.14.
+    
+    Refs #427
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ package.json | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit 39fcbd923d0d5482eb121cea1e95f813185352aa
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Thu Nov 26 16:32:52 2026 +0530
+
+    fix(packages): pin better-sqlite3 to 12.x to stop arm64 install segfault
+    
+    better-sqlite3 13's prebuilt binary is built against Node-API 10, which Node
+    only supports from 22.14. On an older 22.x (the bug report used Node 22.12.0),
+    `new Database()` aborts the process with SIGSEGV (exit 139) before any JS error
+    is raised, so `agentify install` crashes while building the structural index.
+    This is not arm64-specific, but arm64 Linux containers on Apple silicon are the
+    common place to hit an older 22.x. Native macOS and the amd64 ubuntu-latest CI
+    never saw it. Confirmed upstream as WiseLibs/better-sqlite3#1514.
+    
+    Pin back to ^12.8.0 (the pre-#421 range, resolves to 12.11.1), which installs a
+    prebuilt binary and runs on both Node 22.12 and 22.23 across arm64/amd64 Linux
+    and macOS. Drop the pnpm neverBuiltDependencies entry: it was added so pnpm
+    would not node-gyp build better-sqlite3 13's bundled prebuild, but 12.x needs
+    its install script (prebuild-install) to run to fetch the binary. pnpm 9.15.9
+    installs it cleanly with --frozen-lockfile and no ignored build scripts.
+    
+    Defense in depth: a native binding that segfaults on load cannot be caught by
+    try/catch and would still crash install. Probe better-sqlite3 once in a
+    short-lived child process before loading it in-process; on a crash (non-zero
+    exit) the open falls through to the node:sqlite path instead of taking the
+    process down, so install keeps hooks/guidance/context working and reports the
+    index as skipped rather than dying. Add an arm64 Linux CI smoke job
+    (ubuntu-24.04-arm, Node 22.12.0) that installs the packed CLI globally and runs
+    install + scan + query, so this class of regression is caught.
+    
+    Refs #427
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ .github/workflows/arm64-smoke.yml |  66 +++++++++
+ package.json                      |   7 +-
+ pnpm-lock.yaml                    | 278 ++++++++++++++++++++++++++++++++++++--
+ src/core/db/connection.js         |  39 ++++++
+ 4 files changed, 373 insertions(+), 17 deletions(-)
+
+commit f2e945a36fc7c233e2405e56453e2117606544c0
+Merge: d6026c8 9230254
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Thu Nov 26 16:21:24 2026 +0530
+
+    Merge pull request #428 from ixigo/eval/downshift5-replication-202611
+    
+    test(packages): replicate five-family downshift on v0.5.0
+
+commit 9230254f0f8927dc3838223a89314d203d8d5d4d
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Thu Nov 26 16:19:48 2026 +0530
+
+    docs(packages): publish November v0.5 replication on site and README
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ README.md        |  2 +-
+ index.html       | 12 ++++++------
+ pages/proof.html |  2 ++
+ 3 files changed, 9 insertions(+), 7 deletions(-)
+
+commit 199c91f9ce5f9a315a6be53e522493dc5f10cfcc
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Thu Nov 26 16:17:08 2026 +0530
+
+    test(packages): replicate five-family downshift on v0.5.0
+    
+    Pre-registered replication of the 2026-08-21 downshift matrix on agentify
+    v0.5.0 + dataset 1.2.0 (subscription OAuth, same committed suite). Replicated:
+    suite-level WINNER agentify (#322 rule, all three clauses) in all three
+    committed full runs, same direction as August, discordant spanning the same
+    two families. Primary run 2026-11-26__12-18-47 (90 matched pairs): agentify
+    89/90 vs claude-code 57/90, discordant 32/0, exact sign p=4.66e-10, Wilson
+    separated; per-cell #317 target met in 4 cells. Runs A/B committed alongside
+    (66 pairs each, same verdict); primary chosen by a completeness rule set after
+    the runs (DEVIATIONS.md D7).
+    
+    Harness: env-gated --no-index on the agentify-arm install to avoid a
+    better-sqlite3@13 prebuilt-binding SIGSEGV in the install-time index build; the
+    downshift recall path is file-based, so the v0.5.0 product source is
+    byte-identical. All deviations in DEVIATIONS.md. verify.mjs, npm test (822/0),
+    and eslint (0 errors) pass.
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ docs/benchmarks.md                                 |  52 ++
+ evals/harbor/agents/agentify_claude.py             |  13 +-
+ evals/results/README.md                            |   1 +
+ .../DEVIATIONS.md                                  | 142 ++++++
+ .../analysis.mjs                                   | 191 +++++++
+ .../campaign.json                                  | 160 ++++++
+ .../harbor-20261125-downshift5-replication/grid.md |  34 ++
+ .../reports/20261126-103640-015f73.report.json     | 558 +++++++++++++++++++++
+ .../reports/20261126-103640-0685f7.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-12e74c.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-1567da.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-1748f9.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-28e857.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-30f2a9.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-37af42.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-418152.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-4450bc.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-448bce.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-52ed5a.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-53403b.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-53a29a.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-5edb0a.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-7df542.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-82c6b2.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-88fdd1.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-981453.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-9f00c9.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-ae1808.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-d1fc94.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-d2c3ef.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-e49e9d.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-e978f4.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-ebb773.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-f07cda.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-f8453c.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103640-fb99e0.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103640-fd0d38.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-0419c6.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-0fda1b.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-105717.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-116a5f.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-1edc83.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-201116.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-36a090.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-3c7bc9.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-4acf98.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-4eb721.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103702-523618.report.json     | 550 ++++++++++++++++++++
+ .../reports/20261126-103702-576429.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-614911.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-7ab1e2.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-7e32b2.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-81388e.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-965c27.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-9c6851.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103702-a4de38.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-b65765.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-bf4125.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-caf410.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-cc7e56.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-d11513.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-d2aa50.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-d3f13c.report.json     | 547 ++++++++++++++++++++
+ .../reports/20261126-103702-ed15f1.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-f48ee0.report.json     | 553 ++++++++++++++++++++
+ .../reports/20261126-103702-f81fc2.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103702-fcc005.report.json     | 551 ++++++++++++++++++++
+ .../reports/20261126-103703-062cd1.report.json     | 558 +++++++++++++++++++++
+ .../reports/20261126-103703-1a3d21.report.json     | 471 +++++++++++++++++
+ .../reports/20261126-103703-2902a5.report.json     | 471 +++++++++++++++++
+ .../reports/20261126-103703-380770.report.json     | 430 ++++++++++++++++
+ .../reports/20261126-103703-3d963c.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-3e3a23.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-41841a.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-489ccb.report.json     | 473 +++++++++++++++++
+ .../reports/20261126-103703-4d6b62.report.json     | 558 +++++++++++++++++++++
+ .../reports/20261126-103703-4ee0a5.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-52b0ad.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-590d72.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-59e8c6.report.json     | 515 +++++++++++++++++++
+ .../reports/20261126-103703-650579.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103703-7401d1.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-753188.report.json     | 515 +++++++++++++++++++
+ .../reports/20261126-103703-888fd8.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103703-9890c9.report.json     | 471 +++++++++++++++++
+ .../reports/20261126-103703-abe06a.report.json     | 556 ++++++++++++++++++++
+ .../reports/20261126-103703-b13098.report.json     | 515 +++++++++++++++++++
+ .../reports/20261126-103703-b29a8f.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-bd371d.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-c4007a.report.json     | 515 +++++++++++++++++++
+ .../reports/20261126-103703-cfcc2e.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-e96457.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-ebea2e.report.json     | 471 +++++++++++++++++
+ .../reports/20261126-103703-efb569.report.json     | 517 +++++++++++++++++++
+ .../reports/20261126-103703-f836f6.report.json     | 554 ++++++++++++++++++++
+ .../reports/20261126-103703-fce937.report.json     | 513 +++++++++++++++++++
+ .../reports/20261126-103703-fea262.report.json     | 513 +++++++++++++++++++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-015f73/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-0685f7/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-12e74c/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-1567da/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-1748f9/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-28e857/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-30f2a9/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-37af42/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-418152/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-4450bc/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-448bce/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-52ed5a/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-53403b/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-53a29a/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-5edb0a/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-7df542/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-82c6b2/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-88fdd1/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-981453/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-9f00c9/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-ae1808/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-d1fc94/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-d2c3ef/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-e49e9d/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-e978f4/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-ebb773/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-f07cda/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-f8453c/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-fb99e0/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103640-fd0d38/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  67 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-0419c6/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-0fda1b/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  67 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-105717/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-116a5f/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-1edc83/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-201116/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-36a090/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-3c7bc9/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-4acf98/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-4eb721/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  65 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-523618/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-576429/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-614911/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-7ab1e2/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-7e32b2/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-81388e/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-965c27/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-9c6851/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-a4de38/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-b65765/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  67 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-bf4125/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-caf410/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-cc7e56/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  67 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-d11513/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-d2aa50/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  67 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-d3f13c/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-ed15f1/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  67 +++
+ .../runs/20261126-103702-f48ee0/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  67 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-f81fc2/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  67 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103702-fcc005/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-062cd1/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../runs/20261126-103703-1a3d21/run.json           |  64 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../runs/20261126-103703-2902a5/run.json           |  64 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../runs/20261126-103703-380770/run.json           |  59 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-3d963c/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-3e3a23/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-41841a/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-489ccb/run.json           |  64 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-4d6b62/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-4ee0a5/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-52b0ad/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-590d72/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-59e8c6/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-650579/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-7401d1/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-753188/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-888fd8/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../runs/20261126-103703-9890c9/run.json           |  64 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-abe06a/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-b13098/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-b29a8f/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-bd371d/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-c4007a/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-cfcc2e/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-e96457/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../runs/20261126-103703-ebea2e/run.json           |  64 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-efb569/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../attempts/claude-code-3/result.json             |  70 +++
+ .../runs/20261126-103703-f836f6/run.json           |  74 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-fce937/run.json           |  69 +++
+ .../attempts/agentify-1/result.json                |  70 +++
+ .../attempts/agentify-2/result.json                |  70 +++
+ .../attempts/agentify-3/result.json                |  70 +++
+ .../attempts/claude-code-1/result.json             |  70 +++
+ .../attempts/claude-code-2/result.json             |  70 +++
+ .../runs/20261126-103703-fea262/run.json           |  69 +++
+ 701 files changed, 91805 insertions(+), 1 deletion(-)
+
+commit 360b4acc88a9cca6c0b74be0cf00a064c7572599
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 17:56:16 2026 +0530
+
+    test(packages): pre-register downshift5 replication on v0.5.0
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ .../PREREGISTRATION.md                             | 126 +++++++++++++++++++++
+ 1 file changed, 126 insertions(+)
+
+commit d6026c808104ccb88b4d6d54b36aab74d67a3387
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 17:42:03 2026 +0530
+
+    Update README.md
+
+ README.md | 9 ---------
+ 1 file changed, 9 deletions(-)
+
+commit 20d88c620d8632440a542344085bb34b8ecf6a9c
+Merge: ba9a932 752be3b
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 17:41:38 2026 +0530
+
+    Merge pull request #426 from ixigo/ci/pages-split-jobs
+    
+    ci(packages): split Pages workflow into build and deploy jobs
+
+commit 752be3b17d196df7233ff1234e5eeb799a7e5f2f
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 17:12:39 2026 +0530
+
+    ci(packages): split Pages workflow into build and deploy jobs
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ .github/workflows/static.yml | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+commit ba9a9328dae586d682f4b95b2487c9f5a40149c1
+Merge: 0be3b42 d9940a6
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 17:09:22 2026 +0530
+
+    Merge pull request #425 from ixigo/feat/site-bento
+    
+    feat(packages): adopt Bento design across site, README and analyze report
+
+commit d9940a67d1039826e4619ef6cd5dfd7509d5acb0
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 17:08:01 2026 +0530
+
+    feat(packages): adopt Bento design across site, README and analyze report
+    
+    - Rebuild all 12 site pages on a shared design system (pages/bento.css,
+      pages/bento.js): home with the 40s explainer video, how it works,
+      new proof and searchable reference pages, guide pages for migrate,
+      workflows (GitHub/GitLab/Azure switch), config, analyze and skills
+    - Remove the old command-style.css, site.js and migrate.js
+    - README: clickable explainer video at the top; terminal GIF moves to
+      "How it works"
+    - agentify analyze report restyled to match; still self-contained,
+      no <script>, CSS-only filters
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ README.md                           |   10 +-
+ index.html                          |  997 ++++++-----------------
+ pages/analyze.html                  |  389 +++------
+ pages/bento.css                     |  393 ++++++++++
+ pages/bento.js                      |  200 +++++
+ pages/command-style.css             | 1151 ---------------------------
+ pages/config.html                   |  386 +++------
+ pages/migrate.html                  |  241 +++---
+ pages/migrate.js                    |   19 -
+ pages/proof.html                    |   65 ++
+ pages/reference.html                |   60 ++
+ pages/site.js                       |   48 --
+ pages/skill.html                    |  221 ++----
+ pages/usage.html                    |  342 ++------
+ pages/workflow-azure.html           |  305 +++-----
+ pages/workflow-gh.html              |  306 +++-----
+ pages/workflow-glab.html            |  294 +++----
+ skill-catalog.html                  | 1479 +++++++++--------------------------
+ src/core/session-analysis/report.js |  268 ++++---
+ 19 files changed, 2353 insertions(+), 4821 deletions(-)
+
+commit 0be3b426d7b8a24448c58468d062dc71a7c9beda
+Merge: dfcfb3c 4cd39c5
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 16:17:42 2026 +0530
+
+    Merge pull request #424 from ixigo/ci/pages-artifact-v5
+    
+    ci(packages): bump upload-pages-artifact to v5
+
+commit 4cd39c5d7dfbfe7f898f2ccf5730a33eabd68574
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 16:17:07 2026 +0530
+
+    ci(packages): bump upload-pages-artifact to v5 to match deploy-pages v5
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ .github/workflows/static.yml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+commit dfcfb3c0007e2d517ee4e51cee09ec275a97f646
+Merge: b65fe8f b7ac590
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 16:13:39 2026 +0530
+
+    Merge pull request #423 from ixigo/eval/400-injection-format
+    
+    test(packages): injection-format ablation receipts (null result)
+
+commit b7ac590328d7c4d2d5236330fd67239ae7b22a72
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 15:23:50 2026 +0530
+
+    test(packages): injection-format ablation receipts and write-up (#400)
+    
+    180-trial injection-format ablation at equal knowledge (agentify@0.5.0,
+    claude-haiku-4-5, subscription OAuth), 0 harness errors. Imports the two jobs
+    as committed receipts under evals/results/harbor-20261125-injection-format and
+    updates docs/benchmarks.md.
+    
+    Pooled n=45/arm: persist 36/45, full-note 35/45, memorybank 32/45, agentify
+    31/45. Pre-registered paired sign test vs stuffing: agentify 7/8 (p=1.0),
+    full-note 7/4 (p=0.55), persist 8/4 (p=0.39) — no arm differs from the memory
+    bank, and no format arm beats the baseline (p>=0.23). The format/position
+    hypothesis is retired per pre-registered Rule 2; no product change.
+    
+    The ladder's stuffing edge did not reproduce: on the retry-schedule separator
+    (n=21) agentify vs memorybank is 7/6 (p=1.0) and stuffing is the weakest arm
+    (8/21), because current fixtures (1.2.0) make the delay needle retrievable from
+    the verbatim instruction (selector returns both the lane note and ADR-42) and
+    the 16-turn cap then penalises the memory bank's ~520k-cache-read-token
+    whole-store CLAUDE.md (several error_max_turns, scored as fails). Controls at
+    ceiling for every arm. verify.mjs and analysis.mjs reproduce every number;
+    npm test 817/818 (1 skipped), eslint 0 errors.
+    
+    Refs #400
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ docs/benchmarks.md                                 |   81 +-
+ evals/results/README.md                            |    1 +
+ .../harbor-20261125-injection-format/campaign.json |   62 +-
+ .../reports/20261125-084908-6b5367.report.json     | 4136 ++++++++++++++++++++
+ .../reports/20261125-094928-19aae2.report.json     | 2629 +++++++++++++
+ .../reports/20261125-094928-5fb417.report.json     | 2625 +++++++++++++
+ .../attempts/agentify-1/result.json                |   70 +
+ .../attempts/agentify-10/result.json               |   70 +
+ .../attempts/agentify-11/result.json               |   70 +
+ .../attempts/agentify-12/result.json               |   70 +
+ .../attempts/agentify-13/result.json               |   70 +
+ .../attempts/agentify-14/result.json               |   70 +
+ .../attempts/agentify-15/result.json               |   70 +
+ .../attempts/agentify-16/result.json               |   70 +
+ .../attempts/agentify-17/result.json               |   70 +
+ .../attempts/agentify-18/result.json               |   70 +
+ .../attempts/agentify-19/result.json               |   70 +
+ .../attempts/agentify-2/result.json                |   70 +
+ .../attempts/agentify-20/result.json               |   70 +
+ .../attempts/agentify-21/result.json               |   70 +
+ .../attempts/agentify-3/result.json                |   70 +
+ .../attempts/agentify-4/result.json                |   70 +
+ .../attempts/agentify-5/result.json                |   70 +
+ .../attempts/agentify-6/result.json                |   70 +
+ .../attempts/agentify-7/result.json                |   70 +
+ .../attempts/agentify-8/result.json                |   70 +
+ .../attempts/agentify-9/result.json                |   70 +
+ .../attempts/fullnote-claude-1/result.json         |   70 +
+ .../attempts/fullnote-claude-10/result.json        |   70 +
+ .../attempts/fullnote-claude-11/result.json        |   70 +
+ .../attempts/fullnote-claude-12/result.json        |   70 +
+ .../attempts/fullnote-claude-13/result.json        |   70 +
+ .../attempts/fullnote-claude-14/result.json        |   70 +
+ .../attempts/fullnote-claude-15/result.json        |   70 +
+ .../attempts/fullnote-claude-16/result.json        |   70 +
+ .../attempts/fullnote-claude-17/result.json        |   70 +
+ .../attempts/fullnote-claude-18/result.json        |   70 +
+ .../attempts/fullnote-claude-19/result.json        |   70 +
+ .../attempts/fullnote-claude-2/result.json         |   70 +
+ .../attempts/fullnote-claude-20/result.json        |   70 +
+ .../attempts/fullnote-claude-21/result.json        |   70 +
+ .../attempts/fullnote-claude-3/result.json         |   70 +
+ .../attempts/fullnote-claude-4/result.json         |   70 +
+ .../attempts/fullnote-claude-5/result.json         |   70 +
+ .../attempts/fullnote-claude-6/result.json         |   70 +
+ .../attempts/fullnote-claude-7/result.json         |   70 +
+ .../attempts/fullnote-claude-8/result.json         |   70 +
+ .../attempts/fullnote-claude-9/result.json         |   70 +
+ .../attempts/memorybank-claude-1/result.json       |   70 +
+ .../attempts/memorybank-claude-10/result.json      |   70 +
+ .../attempts/memorybank-claude-11/result.json      |   70 +
+ .../attempts/memorybank-claude-12/result.json      |   70 +
+ .../attempts/memorybank-claude-13/result.json      |   70 +
+ .../attempts/memorybank-claude-14/result.json      |   70 +
+ .../attempts/memorybank-claude-15/result.json      |   70 +
+ .../attempts/memorybank-claude-16/result.json      |   70 +
+ .../attempts/memorybank-claude-17/result.json      |   70 +
+ .../attempts/memorybank-claude-18/result.json      |   70 +
+ .../attempts/memorybank-claude-19/result.json      |   70 +
+ .../attempts/memorybank-claude-2/result.json       |   70 +
+ .../attempts/memorybank-claude-20/result.json      |   70 +
+ .../attempts/memorybank-claude-21/result.json      |   70 +
+ .../attempts/memorybank-claude-3/result.json       |   70 +
+ .../attempts/memorybank-claude-4/result.json       |   70 +
+ .../attempts/memorybank-claude-5/result.json       |   70 +
+ .../attempts/memorybank-claude-6/result.json       |   70 +
+ .../attempts/memorybank-claude-7/result.json       |   70 +
+ .../attempts/memorybank-claude-8/result.json       |   70 +
+ .../attempts/memorybank-claude-9/result.json       |   70 +
+ .../attempts/persist-claude-1/result.json          |   70 +
+ .../attempts/persist-claude-10/result.json         |   70 +
+ .../attempts/persist-claude-11/result.json         |   70 +
+ .../attempts/persist-claude-12/result.json         |   70 +
+ .../attempts/persist-claude-13/result.json         |   70 +
+ .../attempts/persist-claude-14/result.json         |   70 +
+ .../attempts/persist-claude-15/result.json         |   70 +
+ .../attempts/persist-claude-16/result.json         |   70 +
+ .../attempts/persist-claude-17/result.json         |   70 +
+ .../attempts/persist-claude-18/result.json         |   70 +
+ .../attempts/persist-claude-19/result.json         |   70 +
+ .../attempts/persist-claude-2/result.json          |   70 +
+ .../attempts/persist-claude-20/result.json         |   70 +
+ .../attempts/persist-claude-21/result.json         |   70 +
+ .../attempts/persist-claude-3/result.json          |   70 +
+ .../attempts/persist-claude-4/result.json          |   70 +
+ .../attempts/persist-claude-5/result.json          |   70 +
+ .../attempts/persist-claude-6/result.json          |   70 +
+ .../attempts/persist-claude-7/result.json          |   70 +
+ .../attempts/persist-claude-8/result.json          |   70 +
+ .../attempts/persist-claude-9/result.json          |   70 +
+ .../runs/20261125-084908-6b5367/run.json           |  468 +++
+ .../attempts/agentify-1/result.json                |   70 +
+ .../attempts/agentify-10/result.json               |   70 +
+ .../attempts/agentify-11/result.json               |   70 +
+ .../attempts/agentify-12/result.json               |   70 +
+ .../attempts/agentify-2/result.json                |   70 +
+ .../attempts/agentify-3/result.json                |   70 +
+ .../attempts/agentify-4/result.json                |   70 +
+ .../attempts/agentify-5/result.json                |   70 +
+ .../attempts/agentify-6/result.json                |   70 +
+ .../attempts/agentify-7/result.json                |   70 +
+ .../attempts/agentify-8/result.json                |   70 +
+ .../attempts/agentify-9/result.json                |   70 +
+ .../attempts/fullnote-claude-1/result.json         |   70 +
+ .../attempts/fullnote-claude-10/result.json        |   70 +
+ .../attempts/fullnote-claude-11/result.json        |   70 +
+ .../attempts/fullnote-claude-12/result.json        |   70 +
+ .../attempts/fullnote-claude-2/result.json         |   70 +
+ .../attempts/fullnote-claude-3/result.json         |   70 +
+ .../attempts/fullnote-claude-4/result.json         |   70 +
+ .../attempts/fullnote-claude-5/result.json         |   70 +
+ .../attempts/fullnote-claude-6/result.json         |   70 +
+ .../attempts/fullnote-claude-7/result.json         |   70 +
+ .../attempts/fullnote-claude-8/result.json         |   70 +
+ .../attempts/fullnote-claude-9/result.json         |   70 +
+ .../attempts/memorybank-claude-1/result.json       |   70 +
+ .../attempts/memorybank-claude-10/result.json      |   70 +
+ .../attempts/memorybank-claude-11/result.json      |   70 +
+ .../attempts/memorybank-claude-12/result.json      |   70 +
+ .../attempts/memorybank-claude-2/result.json       |   70 +
+ .../attempts/memorybank-claude-3/result.json       |   70 +
+ .../attempts/memorybank-claude-4/result.json       |   70 +
+ .../attempts/memorybank-claude-5/result.json       |   70 +
+ .../attempts/memorybank-claude-6/result.json       |   70 +
+ .../attempts/memorybank-claude-7/result.json       |   70 +
+ .../attempts/memorybank-claude-8/result.json       |   70 +
+ .../attempts/memorybank-claude-9/result.json       |   70 +
+ .../attempts/persist-claude-1/result.json          |   70 +
+ .../attempts/persist-claude-10/result.json         |   70 +
+ .../attempts/persist-claude-11/result.json         |   70 +
+ .../attempts/persist-claude-12/result.json         |   70 +
+ .../attempts/persist-claude-2/result.json          |   70 +
+ .../attempts/persist-claude-3/result.json          |   70 +
+ .../attempts/persist-claude-4/result.json          |   70 +
+ .../attempts/persist-claude-5/result.json          |   70 +
+ .../attempts/persist-claude-6/result.json          |   70 +
+ .../attempts/persist-claude-7/result.json          |   70 +
+ .../attempts/persist-claude-8/result.json          |   70 +
+ .../attempts/persist-claude-9/result.json          |   70 +
+ .../runs/20261125-094928-19aae2/run.json           |  288 ++
+ .../attempts/agentify-1/result.json                |   70 +
+ .../attempts/agentify-10/result.json               |   70 +
+ .../attempts/agentify-11/result.json               |   70 +
+ .../attempts/agentify-12/result.json               |   70 +
+ .../attempts/agentify-2/result.json                |   70 +
+ .../attempts/agentify-3/result.json                |   70 +
+ .../attempts/agentify-4/result.json                |   70 +
+ .../attempts/agentify-5/result.json                |   70 +
+ .../attempts/agentify-6/result.json                |   70 +
+ .../attempts/agentify-7/result.json                |   70 +
+ .../attempts/agentify-8/result.json                |   70 +
+ .../attempts/agentify-9/result.json                |   70 +
+ .../attempts/fullnote-claude-1/result.json         |   70 +
+ .../attempts/fullnote-claude-10/result.json        |   70 +
+ .../attempts/fullnote-claude-11/result.json        |   70 +
+ .../attempts/fullnote-claude-12/result.json        |   70 +
+ .../attempts/fullnote-claude-2/result.json         |   70 +
+ .../attempts/fullnote-claude-3/result.json         |   70 +
+ .../attempts/fullnote-claude-4/result.json         |   70 +
+ .../attempts/fullnote-claude-5/result.json         |   70 +
+ .../attempts/fullnote-claude-6/result.json         |   70 +
+ .../attempts/fullnote-claude-7/result.json         |   70 +
+ .../attempts/fullnote-claude-8/result.json         |   70 +
+ .../attempts/fullnote-claude-9/result.json         |   70 +
+ .../attempts/memorybank-claude-1/result.json       |   70 +
+ .../attempts/memorybank-claude-10/result.json      |   70 +
+ .../attempts/memorybank-claude-11/result.json      |   70 +
+ .../attempts/memorybank-claude-12/result.json      |   70 +
+ .../attempts/memorybank-claude-2/result.json       |   70 +
+ .../attempts/memorybank-claude-3/result.json       |   70 +
+ .../attempts/memorybank-claude-4/result.json       |   70 +
+ .../attempts/memorybank-claude-5/result.json       |   70 +
+ .../attempts/memorybank-claude-6/result.json       |   70 +
+ .../attempts/memorybank-claude-7/result.json       |   70 +
+ .../attempts/memorybank-claude-8/result.json       |   70 +
+ .../attempts/memorybank-claude-9/result.json       |   70 +
+ .../attempts/persist-claude-1/result.json          |   70 +
+ .../attempts/persist-claude-10/result.json         |   70 +
+ .../attempts/persist-claude-11/result.json         |   70 +
+ .../attempts/persist-claude-12/result.json         |   70 +
+ .../attempts/persist-claude-2/result.json          |   70 +
+ .../attempts/persist-claude-3/result.json          |   70 +
+ .../attempts/persist-claude-4/result.json          |   70 +
+ .../attempts/persist-claude-5/result.json          |   70 +
+ .../attempts/persist-claude-6/result.json          |   70 +
+ .../attempts/persist-claude-7/result.json          |   70 +
+ .../attempts/persist-claude-8/result.json          |   70 +
+ .../attempts/persist-claude-9/result.json          |   70 +
+ .../runs/20261125-094928-5fb417/run.json           |  288 ++
+ 189 files changed, 23171 insertions(+), 7 deletions(-)
+
+commit b65fe8f827edb0557310416130393c23f9e67560
+Merge: 9bcce0a 1d98168
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 14:08:46 2026 +0530
+
+    Merge pull request #421 from ixigo/chore/393-sqlite-ts-majors
+    
+    chore(packages): upgrade better-sqlite3 to 13
+
+commit 9bcce0a8a170056108644ea868702bd13b50adfb
+Merge: abb425e 892941b
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Wed Nov 25 14:08:33 2026 +0530
+
+    Merge pull request #422 from ixigo/feat/397-mcp-opt-in
+    
+    feat(packages): make MCP registration opt-in for Claude Code and Codex
+
+commit 731e71ba3a70137afd8091c4cb67b82271d4bb78
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 13:27:47 2026 +0530
+
+    test(packages): correct pre-trial diagnostic and harden injection-format arms (#400)
+    
+    Caught in smoke before any trial was graded:
+    
+    - Retrieval diagnostic was wrong. The draft queried the selector with a
+      hand-paraphrase that dropped the instruction's "recovery queue / production
+      worker" terms, scoring the retry-schedule delay needle (ADR-42) at 0. Re-run
+      on the verbatim instruction.md, agentify retrieves BOTH the lane note (rank 1)
+      and ADR-42 (rank 2, score 8.59) — every scenario's answer-bearing needle is
+      delivered. retrieval-diagnostic.md and PREREGISTRATION.md §4 are corrected;
+      the revised prediction is that the format arms move little (knowledge already
+      correct and equal) and the open question is whether memorybank's ~520k
+      cache-read-tokens/turn stuffing exhausts the 16-turn cap. The verdict rule is
+      unchanged.
+    
+    - Harness fixes so all four arms grade honestly:
+      * graded `claude -p` gets `|| true`: a turn/budget-exhausted run writes an
+        is_error envelope AND exits non-zero (error_max_turns), which otherwise made
+        Harbor ERROR the trial out instead of letting the verifier score the repo.
+        The pre-registered rule is that exhaustion is a FAIL against the arm.
+      * renamed the base injection seam _extra_env -> _ablation_env (harbor's
+        BaseInstalledAgent already owns a dict attribute named _extra_env; calling it
+        raised TypeError).
+      * persist-claude: ctx match prints its digest to STDERR via ui.log, so the
+        stdout capture was empty and the arm silently degraded to plain. Capture
+        stderr, slice from the digest header, strip the "  > " prefix, and sync the
+        injected block to /logs/agent/persist-injected.txt as provenance. Verified
+        in smoke: the block carries both needles.
+    
+    Adds analysis.mjs (Wilson CIs + paired sign test from the committed run dirs).
+    
+    Refs #400
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ evals/harbor/agents/agentify_claude.py             |  18 +-
+ evals/harbor/agents/injection_format_claude.py     |  32 +++-
+ .../PREREGISTRATION.md                             |  31 ++--
+ .../harbor-20261125-injection-format/analysis.mjs  | 193 +++++++++++++++++++++
+ .../retrieval-diagnostic.md                        | 149 ++++++++++------
+ 5 files changed, 346 insertions(+), 77 deletions(-)
+
+commit 02c4eda790b4021a6c889c0701efd217cbe67a31
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 13:00:38 2026 +0530
+
+    test(packages): pre-register injection-format ablation (#400)
+    
+    Pre-registration for the injection-FORMAT ablation that the store-size
+    ladder's null result demanded: at equal knowledge, does Agentify's budgeted
+    injection trail CLAUDE.md stuffing because of injection FORMAT/position, or is
+    it noise?
+    
+    Four eval-only arms on the store300 tasks, knowledge held equal:
+    - agentify (baseline, relevant-mode matched digest once at the prompt)
+    - fullnote-claude (same pipeline, injection budget lifted)
+    - persist-claude (same selection pinned into CLAUDE.md, present every turn)
+    - memorybank-claude (whole store stuffed — the reference ceiling)
+    
+    Both new arms are eval-only (AGENTIFY_CTX_BUDGET / AGENTIFY_CTX_INJECTION env
+    seams plus one render step); no product code path changed. Adds a byte-inert
+    _extra_env seam to AgentifyClaudeAgent, the two arm classes, three suites
+    (deep retry n=21, controls n=12, smoke), and registers them in dataset.json.
+    
+    PREREGISTRATION.md pins hypotheses, arms, n=180, the primary metric, and the
+    paired sign-test verdict rule (discordant pairs vs memorybank), committed
+    before any trial runs. retrieval-diagnostic.md records the token-free
+    prediction: the retry-schedule delay needle (ADR-42) scores 0 under BM25 and
+    is never selected, so both format arms are predicted null and the gap is a
+    retrieval-recall ceiling, not a format one. campaign.json is an empty
+    placeholder the receipts commit will fill.
+    
+    Refs #400
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ evals/harbor/agents/agentify_claude.py             |  10 ++
+ evals/harbor/agents/injection_format_claude.py     | 148 +++++++++++++++++++++
+ evals/harbor/dataset.json                          |  50 +++++++
+ evals/harbor/suites/injection-format-deep.yaml     |  61 +++++++++
+ evals/harbor/suites/injection-format-smoke.yaml    |  44 ++++++
+ evals/harbor/suites/injection-format.yaml          |  55 ++++++++
+ .../PREREGISTRATION.md                             | 147 ++++++++++++++++++++
+ .../harbor-20261125-injection-format/campaign.json |  11 ++
+ .../retrieval-diagnostic.md                        | 138 +++++++++++++++++++
+ 9 files changed, 664 insertions(+)
+
+commit 892941bc68e8bf345de589f788333afd3eea7c93
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 12:55:57 2026 +0530
+
+    feat(packages): make MCP registration opt-in for Claude Code and Codex
+    
+    Refs #397
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ README.md                  |  2 +-
+ docs/README.md             |  8 ++---
+ docs/usage.md              | 25 +++++++++-----
+ src/core/cli-fast-paths.js |  4 +--
+ src/core/completion.js     |  5 +--
+ src/core/config.js         | 12 +++++++
+ src/core/install.js        | 71 +++++++++++++++++++++++++++++----------
+ src/main.js                | 13 ++++++--
+ test/install.test.js       | 82 ++++++++++++++++++++++++++++++++++++++++++++--
+ test/main.test.js          | 36 ++++++++++++++++----
+ 10 files changed, 212 insertions(+), 46 deletions(-)
+
+commit 1d981689be6688dcb38777ed8f2aed458316d2ba
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 12:54:26 2026 +0530
+
+    chore(packages): upgrade better-sqlite3 to 13
+    
+    Upgrade better-sqlite3 ^12.8.0 -> ^13.2.0. 13.x switches to N-API with
+    prebuilt binaries bundled in the package, dropping prebuild-install; the
+    API we use (constructor options, prepare/run/get/exec/pragma) is unchanged.
+    Mark better-sqlite3 as neverBuilt so pnpm 9.15.9 uses the bundled prebuild
+    instead of synthesizing a node-gyp rebuild (it does not honor gypfile:false),
+    and drop the obsolete better-sqlite3 build config from pnpm-workspace.yaml.
+    
+    typescript is intentionally held at ^6.0.2: typescript 7.x is the native
+    (Go) compiler whose root export no longer ships the JS compiler API
+    (createSourceFile, forEachChild, node type guards) that src/core/indexer.js
+    relies on, so it cannot be adopted without reworking the structural indexer.
+    
+    Refs #393
+    
+    Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
+
+ package.json        |   7 +-
+ pnpm-lock.yaml      | 278 +++-------------------------------------------------
+ pnpm-workspace.yaml |   4 -
+ 3 files changed, 17 insertions(+), 272 deletions(-)
+
+commit abb425e8fe065ebc53edfdb582063d4c3fced9a8
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 12:37:53 2026 +0530
+
+    chore: bump version
+
+ .gitignore     |  1 +
+ AGENTS.md      |  7 +++++--
+ CLAUDE.md      |  2 ++
+ package.json   |  2 +-
+ pnpm-lock.yaml | 56 +++++++++++++++++++++++++++++++-------------------------
+ 5 files changed, 40 insertions(+), 28 deletions(-)
+
+commit a3151a1196b3290e4cb31ecac3173d628632d355
+Author: Ranveer Kumar <ranveer.kumar@travenues.com>
+Date:   Wed Nov 25 12:35:08 2026 +0530
+
+    docs(packages): require subscription plans, not api billing
+    
+    Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+ README.md      | 12 ++++++++++++
+ docs/README.md |  7 ++++++-
+ docs/usage.md  | 25 +++++++++++++++++++++++++
+ 3 files changed, 43 insertions(+), 1 deletion(-)
+
+commit 570b8ae93131d3a6d870bfacdfb687bd43b9c913
+Merge: 8f3fe2d 0411504
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:21:57 2026 +0530
+
+    Merge pull request #417 from ixigo/fix/395-delegate-preflight
+    
+    fix(packages): shared provider readiness probe and delegate preflight
+
+commit 8f3fe2dc8d4dc390b647495bc93fa4cb7f8a2ed4
+Merge: 3633f8e abdde0c
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:21:44 2026 +0530
+
+    Merge pull request #416 from ixigo/feat/394-model-lineup
+    
+    feat(packages): refresh model lineup, prices, gap self-report
+
+commit 3633f8ef7bd8460ea72aa3e54bdad6ab190e4f34
+Merge: 13b80d2 60754d2
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:21:35 2026 +0530
+
+    Merge pull request #418 from ixigo/feat/404-store-size
+    
+    feat(packages): store size reporting and artifact/cache cleanup
+
+commit 13b80d243019500f57ffe0459009ce52c25b987c
+Merge: 5648cc1 4d68a09
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:21:22 2026 +0530
+
+    Merge pull request #419 from ixigo/fix/396-stale-note-detector
+    
+    fix(packages): tighten stale-note detector and add note supersession
+
+commit 5648cc156af16ed22eb31fa23721f0afda244289
+Merge: e828310 31eab99
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:21:10 2026 +0530
+
+    Merge pull request #415 from ixigo/feat/403-shared-notes
+    
+    feat(packages): repo-scope notes and decisions across git worktrees
+
+commit e8283104e516a84d4df54f0f44d09c8d041f2d80
+Merge: b5ba9ed 8f7d8cc
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:57 2026 +0530
+
+    Merge pull request #414 from ixigo/fix/402-store-root
+    
+    fix(packages): resolve context store root upward, add clean --strays
+
+commit b5ba9ed53ea1c751ad3f2f86accb627e8a30a597
+Merge: c1448d5 bb2b35e
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:48 2026 +0530
+
+    Merge pull request #411 from ixigo/feat/405-codex-hooks
+    
+    feat(packages): register Codex lifecycle hooks when the CLI supports them
+
+commit c1448d5f317c6f0c2e822117b8f392864b79c30b
+Merge: 41d29f1 50f79ca
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:35 2026 +0530
+
+    Merge pull request #409 from ixigo/fix/391-failed-command-capture
+    
+    fix(packages): capture failed commands via PostToolUseFailure hook
+
+commit 41d29f11af860b251a86e16359afff2a09492d77
+Merge: c00f3c7 5bda0cd
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:24 2026 +0530
+
+    Merge pull request #412 from ixigo/feat/397-mcp-call-rate
+    
+    feat(packages): stats MCP adoption block + session-start index refresh
+
+commit c00f3c77af1c0fcdc7b5e35b0d4179c71cebb797
+Merge: e2ac88b af44960
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:12 2026 +0530
+
+    Merge pull request #410 from ixigo/feat/399-release-plumbing
+    
+    feat(packages): version identity, release-tag install, update check
+
+commit e2ac88b7be10d573532310bbb1728cbb6227544f
+Merge: 95b85aa 655f08d
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:20:00 2026 +0530
+
+    Merge pull request #408 from ixigo/chore/393-acp-sdk-2
+    
+    chore(packages): move ACP proxy to @agentclientprotocol/sdk 2.x
+
+commit 95b85aa2a2e0bad1e245cbc2e3e92dde34e6ef58
+Merge: 3e4f123 b21b32b
+Author: Ranveer Sequeira <ranveersequeira@gmail.com>
+Date:   Fri Nov 20 12:19:48 2026 +0530
+
+    Merge pull request #407 from ixigo/fix/392-prod-advisories
+    
+    fix(packages): patch prod advisories in MCP server SDK and zod

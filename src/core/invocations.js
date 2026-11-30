@@ -14,7 +14,7 @@ const DEFAULT_WINDOW_DAYS = 30;
 const TOP_LEVEL_COMMANDS = new Set([
   "acp", "analyze", "check", "clean", "completion", "ctx", "delegate",
   "doctor", "eval", "help", "hooks", "install", "loop", "migrate", "models", "query",
-  "review", "risk", "route", "scan", "serve", "skill", "stats", "status",
+  "review", "risk", "route", "run", "scan", "serve", "skill", "stats", "status",
   "test", "uninstall", "up", "value", "version", "workflow",
 ]);
 

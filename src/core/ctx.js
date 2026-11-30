@@ -8,6 +8,7 @@ import { getCurrentBranch, listTrackedFiles } from "./git.js";
 import { acquireLock } from "./lock.js";
 import { realpathIfPossible, resolveLocalAgentifyPaths, resolveSharedContextDir } from "./project-store.js";
 import { redactSensitiveText } from "./redact.js";
+import { isTokenSavingEnabled, recordTokenSavings } from "./token-savings.js";
 import { estimateContextTokens, recordValueEvent } from "./value-telemetry.js";
 
 const MAX_EVENT_LOG_BYTES = 512 * 1024;
@@ -31,6 +32,10 @@ export function resolveContextPaths(root) {
     pausedPath: path.join(contextRoot, "paused"),
     archiveDir: path.join(contextRoot, "archive"),
     injectedPath: path.join(contextRoot, "injected.json"),
+    // Per-session prompt counter (injectionGate): lets per-prompt injection
+    // tell a session's first prompt from its follow-ups without inspecting the
+    // transcript. Same LRU bound as the injection ledger.
+    promptSeqPath: path.join(contextRoot, "prompt-seq.json"),
     summariesPath: path.join(contextRoot, "summaries.jsonl"),
     summaryUsagePath: path.join(contextRoot, "summary-usage.jsonl"),
     valueEventsPath: path.join(contextRoot, "value-events.jsonl"),
@@ -1393,7 +1398,7 @@ export function matchSnapshotToPrompt(snapshot, prompt) {
   for (const doc of noteDocs) {
     const { score, matched } = bm25Match(promptTokens, doc.counts, index);
     if (passesRelevanceBar(matched)) {
-      notes.push({ key: `note:${doc.note.ts}`, note: doc.note, score });
+      notes.push({ key: `note:${doc.note.ts}`, note: doc.note, score, overlap: matched.length });
     }
   }
   notes.sort((left, right) => right.score - left.score);
@@ -1402,7 +1407,7 @@ export function matchSnapshotToPrompt(snapshot, prompt) {
   for (const doc of summaryDocs) {
     const { score, matched } = bm25Match(promptTokens, doc.counts, index);
     if (passesRelevanceBar(matched)) {
-      sessionSummaries.push({ key: `sum:${doc.item.ts}`, item: doc.item, score });
+      sessionSummaries.push({ key: `sum:${doc.item.ts}`, item: doc.item, score, overlap: matched.length });
     }
   }
   sessionSummaries.sort((left, right) => right.score - left.score);
@@ -1411,7 +1416,7 @@ export function matchSnapshotToPrompt(snapshot, prompt) {
   for (const doc of fileDocs) {
     const { score, matched } = bm25Match(promptTokens, doc.counts, index);
     if (matched.length >= 1) {
-      files.push({ key: `file:${doc.item.file}`, file: doc.item.file, edits: doc.item.edits, score });
+      files.push({ key: `file:${doc.item.file}`, file: doc.item.file, edits: doc.item.edits, score, overlap: matched.length });
     }
   }
   files.sort((left, right) => right.score - left.score);
@@ -1420,7 +1425,7 @@ export function matchSnapshotToPrompt(snapshot, prompt) {
   for (const doc of failureDocs) {
     const { score, matched } = bm25Match(promptTokens, doc.counts, index);
     if (passesRelevanceBar(matched)) {
-      failures.push({ key: `fail:${doc.item.cmd}`, failure: doc.item, score });
+      failures.push({ key: `fail:${doc.item.cmd}`, failure: doc.item, score, overlap: matched.length });
     }
   }
   failures.sort((left, right) => right.score - left.score);
@@ -1456,6 +1461,115 @@ async function writeInjectionLedger(root, ledger) {
   }
   await ensureDir(paths.contextRoot);
   await fs.writeFile(paths.injectedPath, `${JSON.stringify(ledger)}\n`, "utf8");
+}
+
+// Per-session prompt counter for the injectionGate: the count of prompts
+// already processed for a session, so `0` means "this is the first prompt".
+async function readPromptSeqLedger(root) {
+  const paths = resolveContextPaths(root);
+  if (!(await exists(paths.promptSeqPath))) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(await readText(paths.promptSeqPath));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+async function readPromptSeq(root, sid) {
+  const ledger = await readPromptSeqLedger(root);
+  return Number(ledger[sid]) || 0;
+}
+
+async function bumpPromptSeq(root, sid) {
+  const paths = resolveContextPaths(root);
+  const ledger = await readPromptSeqLedger(root);
+  // Re-insert so key order is least-recently-prompted first: eviction then
+  // drops idle sessions, never one that is still active.
+  const next = (Number(ledger[sid]) || 0) + 1;
+  delete ledger[sid];
+  ledger[sid] = next;
+  const sids = Object.keys(ledger);
+  if (sids.length > MAX_INJECTION_SESSIONS) {
+    for (const old of sids.slice(0, sids.length - MAX_INJECTION_SESSIONS)) {
+      delete ledger[old];
+    }
+  }
+  await ensureDir(paths.contextRoot);
+  await fs.writeFile(paths.promptSeqPath, `${JSON.stringify(ledger)}\n`, "utf8");
+}
+
+// injectionGate tuning. On follow-up prompts (not the first of a session) the
+// bar is raised so marginally-related items stop being injected every turn:
+//  - a candidate must score at least GATE_SCORE_FRACTION of the top candidate
+//    AND clear GATE_ABSOLUTE_FLOOR, else it is dropped with reason `below_gate`;
+//  - failures and decisions with strong lexical overlap (>= GATE_STRONG_OVERLAP
+//    matched stems) are exempt — safety-critical context still passes;
+//  - a short acknowledgement/continuation ("yes", "do it", "continue",
+//    "go ahead") skips injection entirely with reason `followup_prompt`.
+// The first prompt of a session is never gated. BM25 scores in this corpus are
+// small (a solid two-term match on a short note is ~0.17), so the floor is low
+// and the fraction-of-top rule does most of the work; both are tuned against
+// the repo's own replayed transcripts (see Change 2 empirical evaluation).
+const GATE_SCORE_FRACTION = 0.4;
+const GATE_ABSOLUTE_FLOOR = 0.08;
+const GATE_STRONG_OVERLAP = 2;
+const GATE_EXEMPT_TYPES = new Set(["failure", "decision"]);
+// A follow-up prompt that is purely an acknowledgement or a "keep going"
+// continuation carries no new retrieval intent, so injection is skipped
+// entirely. Matched on the whole trimmed prompt so a real short instruction
+// ("fix the login redirect") is never mistaken for an acknowledgement.
+const FOLLOWUP_ACK_RE = /^(y|ye|yes|yep|yeah|yup|ok|okay|k|kk|sure|sgtm|lgtm|ty|thx|thanks|thank you|please|pls|do it|do that|do so|please do|go|go ahead|go on|continue|carry on|keep going|proceed|next|more|again|same|right|correct|great|perfect|nice|cool|good|sounds good|looks good|makes sense|agreed|agree|fine|works|that works|ship it|yes please|ok do it)[\s.!,]*$/i;
+
+function isFollowupAck(prompt) {
+  const trimmed = String(prompt || "").trim();
+  if (trimmed.length === 0) {
+    return true;
+  }
+  return FOLLOWUP_ACK_RE.test(trimmed);
+}
+
+// Mark candidates the injectionGate drops for a follow-up prompt. Returns gate
+// metadata; selection then skips gated candidates with their gateReason, and
+// computeMatchSelection measures the savings against the ungated baseline.
+function applyInjectionGate(candidates, prompt, { isFirstPrompt }) {
+  const gate = { enabled: true, applied: false, reason: null, followup: false, dropped: 0 };
+  if (isFirstPrompt || candidates.length === 0) {
+    return gate;
+  }
+  if (isFollowupAck(prompt)) {
+    for (const candidate of candidates) {
+      candidate.gated = true;
+      candidate.gateReason = "followup_prompt";
+    }
+    gate.applied = true;
+    gate.followup = true;
+    gate.reason = "followup_prompt";
+    gate.dropped = candidates.length;
+    return gate;
+  }
+  // The bar is relative to the strongest match for this prompt, including one
+  // already injected this session: it still defines what "relevant" means here,
+  // so a new item scoring under 40% of it is marginal. (Excluding seen items
+  // would let any weak newcomer through whenever the best match was shown.)
+  const topScore = candidates.reduce((max, candidate) => Math.max(max, Number(candidate.score) || 0), 0);
+  const threshold = Math.max(GATE_ABSOLUTE_FLOOR, GATE_SCORE_FRACTION * topScore);
+  for (const candidate of candidates) {
+    const strong = GATE_EXEMPT_TYPES.has(candidate.type) && (Number(candidate.overlap) || 0) >= GATE_STRONG_OVERLAP;
+    if (strong) {
+      continue;
+    }
+    if ((Number(candidate.score) || 0) < threshold) {
+      candidate.gated = true;
+      candidate.gateReason = "below_gate";
+      gate.dropped += 1;
+    }
+  }
+  gate.applied = gate.dropped > 0;
+  gate.reason = "below_gate";
+  return gate;
 }
 
 const MATCH_DIGEST_HEADER = "## Agentify context (relevant to this task)";
@@ -1552,23 +1666,30 @@ async function computeMatchSelection(root, prompt, options = {}) {
   const ledger = await readInjectionLedger(root);
   const seen = new Set(Array.isArray(ledger[sid]) ? ledger[sid] : []);
 
+  // Per-prompt injection gate (feature injectionGate). Resolved up front so the
+  // zero-candidate fast path still reports gate_enabled and the session's
+  // prompt counter advances on every prompt, not only on injecting ones.
+  const gateEnabled = isTokenSavingEnabled(options.config || {}, "injectionGate", options.env || process.env);
+  const promptSeq = gateEnabled ? await readPromptSeq(root, sid) : 0;
+  const isFirstPrompt = promptSeq === 0;
+
   // Candidate order here is the render order (sections, score-ranked within
   // each): the selector preserves it for the selected set.
   const candidates = [];
   for (const item of matches.failures || []) {
-    candidates.push({ key: item.key, type: "failure", score: item.score, ts: item.failure.ts, stale: false, seen: seen.has(item.key), line: failureDigestLine(item.failure), item });
+    candidates.push({ key: item.key, type: "failure", score: item.score, overlap: item.overlap, ts: item.failure.ts, stale: false, seen: seen.has(item.key), line: failureDigestLine(item.failure), item });
   }
   for (const item of matches.summaries || []) {
-    candidates.push({ key: item.key, type: "summary", score: item.score, ts: item.item?.ts, stale: false, seen: seen.has(item.key), line: summaryLine(item.item), item });
+    candidates.push({ key: item.key, type: "summary", score: item.score, overlap: item.overlap, ts: item.item?.ts, stale: false, seen: seen.has(item.key), line: summaryLine(item.item), item });
   }
   for (const item of matches.notes) {
     // Stale notes remain visible in the manual full digest, but task-scoped
     // injection rejects them so a missing file reference cannot steer new work.
     const stale = Array.isArray(item.note?.stale_refs) && item.note.stale_refs.length > 0;
-    candidates.push({ key: item.key, type: item.note?.type === "decision" ? "decision" : "note", score: item.score, ts: item.note?.ts, stale, seen: seen.has(item.key), line: noteLine(item.note), item });
+    candidates.push({ key: item.key, type: item.note?.type === "decision" ? "decision" : "note", score: item.score, overlap: item.overlap, ts: item.note?.ts, stale, seen: seen.has(item.key), line: noteLine(item.note), item });
   }
   for (const item of matches.files) {
-    candidates.push({ key: item.key, type: "file", score: item.score, ts: null, stale: false, seen: seen.has(item.key), line: fileLine(item), item });
+    candidates.push({ key: item.key, type: "file", score: item.score, overlap: item.overlap, ts: null, stale: false, seen: seen.has(item.key), line: fileLine(item), item });
   }
 
   // Zero-match fast path: no candidates means no dynamic context block, no
@@ -1582,61 +1703,91 @@ async function computeMatchSelection(root, prompt, options = {}) {
       digest: "",
       rendered_tokens: 0,
       superseded_skipped: supersededSkipped,
+      gate: { enabled: gateEnabled, applied: false, reason: null, followup: false, dropped: 0 },
+      gate_enabled: gateEnabled,
+      baseline_tokens: 0,
       match_ms: Date.now() - startedAt,
     };
   }
 
   const policy = options.policy || await resolveContextPolicy(root, options.config || {}, { env: options.env, profile: options.profile });
-  const selection = selectWithinBudget({
-    candidates,
-    maxTokens: policy.max_injected_tokens,
-    minScore: policy.min_score,
-    maxAgeDays: policy.max_age_days,
-    reserves: policy.reserves,
-    overhead: MATCH_RENDER_OVERHEAD,
-  });
 
-  const toInjected = () => {
-    const injected = { notes: [], summaries: [], files: [], failures: [] };
-    for (const candidate of selection.selected) {
-      if (candidate.type === "failure") {
-        injected.failures.push({ key: candidate.key, failure: candidate.item.failure, score: candidate.score, line: candidate.line });
-      } else if (candidate.type === "summary") {
-        injected.summaries.push({ key: candidate.key, item: candidate.item.item, score: candidate.score, line: candidate.line });
-      } else if (candidate.type === "file") {
-        injected.files.push({ key: candidate.key, file: candidate.item.file, edits: candidate.item.edits, score: candidate.score, line: candidate.line });
-      } else {
-        injected.notes.push({ key: candidate.key, note: candidate.item.note, score: candidate.score, line: candidate.line });
+  // On follow-up prompts the relevance bar is raised and short acknowledgements
+  // skip injection entirely. The first prompt of a session is never gated;
+  // disabled -> identical to the pre-gate behaviour.
+  let gate = { enabled: gateEnabled, applied: false, reason: null, followup: false, dropped: 0 };
+  if (gateEnabled) {
+    gate = { enabled: true, ...applyInjectionGate(candidates, prompt, { isFirstPrompt }) };
+  }
+
+  // Run the selector + renderer for one candidate set. selectWithinBudget maps
+  // its inputs to fresh annotated copies, so the same candidate objects can be
+  // scored twice (gated vs ungated) without cross-contamination.
+  const finalizeSelection = (cands) => {
+    const selection = selectWithinBudget({
+      candidates: cands,
+      maxTokens: policy.max_injected_tokens,
+      minScore: policy.min_score,
+      maxAgeDays: policy.max_age_days,
+      reserves: policy.reserves,
+      overhead: MATCH_RENDER_OVERHEAD,
+    });
+    const toInjected = () => {
+      const injected = { notes: [], summaries: [], files: [], failures: [] };
+      for (const candidate of selection.selected) {
+        if (candidate.type === "failure") {
+          injected.failures.push({ key: candidate.key, failure: candidate.item.failure, score: candidate.score, line: candidate.line });
+        } else if (candidate.type === "summary") {
+          injected.summaries.push({ key: candidate.key, item: candidate.item.item, score: candidate.score, line: candidate.line });
+        } else if (candidate.type === "file") {
+          injected.files.push({ key: candidate.key, file: candidate.item.file, edits: candidate.item.edits, score: candidate.score, line: candidate.line });
+        } else {
+          injected.notes.push({ key: candidate.key, note: candidate.item.note, score: candidate.score, line: candidate.line });
+        }
       }
+      return injected;
+    };
+    let injected = toInjected();
+    let digest = renderMatchDigest(injected);
+    // Render backstop: the selector charges scaffolding overhead, but the token
+    // estimate is chars-based, so enforce the cap on the actual rendered block.
+    // Drops the lowest value-per-token item first, deterministically.
+    const density = (candidate) => (candidate.tokens > 0 ? candidate.score / candidate.tokens : candidate.score);
+    while (policy.max_injected_tokens > 0 && selection.selected.length > 0 && estimateContextTokens(digest) > policy.max_injected_tokens) {
+      const drop = [...selection.selected].sort((left, right) => density(left) - density(right)
+        || String(right.key).localeCompare(String(left.key)))[0];
+      drop.selected = false;
+      drop.truncated = false;
+      drop.reason = "over_budget";
+      selection.selected = selection.selected.filter((candidate) => candidate !== drop);
+      injected = toInjected();
+      digest = renderMatchDigest(injected);
     }
-    return injected;
+    return { selection, injected, digest, rendered_tokens: estimateContextTokens(digest) };
   };
 
-  let injected = toInjected();
-  let digest = renderMatchDigest(injected);
-  // Render backstop: the selector charges scaffolding overhead, but the token
-  // estimate is chars-based, so enforce the cap on the actual rendered block.
-  // Drops the lowest value-per-token item first, deterministically.
-  const density = (candidate) => (candidate.tokens > 0 ? candidate.score / candidate.tokens : candidate.score);
-  while (policy.max_injected_tokens > 0 && selection.selected.length > 0 && estimateContextTokens(digest) > policy.max_injected_tokens) {
-    const drop = [...selection.selected].sort((left, right) => density(left) - density(right)
-      || String(right.key).localeCompare(String(left.key)))[0];
-    drop.selected = false;
-    drop.truncated = false;
-    drop.reason = "over_budget";
-    selection.selected = selection.selected.filter((candidate) => candidate !== drop);
-    injected = toInjected();
-    digest = renderMatchDigest(injected);
+  const result = finalizeSelection(candidates);
+
+  // Savings baseline: what WOULD have been injected without the gate. Only
+  // computed when the gate actually dropped something, and measured against the
+  // same selector so the before/after comparison is apples-to-apples.
+  let baselineTokens = result.rendered_tokens;
+  if (gate.applied) {
+    const ungated = finalizeSelection(candidates.map((candidate) => ({ ...candidate, gated: false, gateReason: null })));
+    baselineTokens = ungated.rendered_tokens;
   }
 
   return {
     sid,
     policy,
-    selection,
-    injected,
-    digest,
-    rendered_tokens: estimateContextTokens(digest),
+    selection: result.selection,
+    injected: result.injected,
+    digest: result.digest,
+    rendered_tokens: result.rendered_tokens,
     superseded_skipped: supersededSkipped,
+    gate,
+    gate_enabled: gateEnabled,
+    baseline_tokens: baselineTokens,
     match_ms: Date.now() - startedAt,
   };
 }
@@ -1743,9 +1894,27 @@ export async function matchContext(root, prompt, options = {}) {
     }
   }
 
+  // Advance the per-session prompt counter (so the next prompt is treated as a
+  // follow-up) and record what the injection gate saved. Both run on every
+  // real hook prompt, including ones that injected nothing after gating.
+  if (options.recordInjection !== false && computed.gate_enabled) {
+    await bumpPromptSeq(root, sid).catch(() => {});
+    if (computed.gate?.applied) {
+      await recordTokenSavings(root, {
+        feature: "injectionGate",
+        sid,
+        tokensBefore: computed.baseline_tokens,
+        tokensAfter: computed.rendered_tokens,
+        estimated: true,
+        detail: { reason: computed.gate.reason, dropped: computed.gate.dropped },
+      });
+    }
+  }
+
   return {
     ...injected,
     digest,
+    gate: computed.gate,
     stale_rejected: freshStale.length,
     superseded_skipped: supersededSkipped,
     suppressed_as_seen: suppressedAsSeen,
@@ -1782,6 +1951,14 @@ export async function explainContext(root, config, prompt, options = {}) {
     selected_items: selection.selected.length,
     skipped: skipReasonCounts(selection.candidates),
     suppressed_as_seen: selection.candidates.filter((candidate) => candidate.reason === "seen_this_session").length,
+    gate: computed.gate
+      ? {
+        enabled: computed.gate.enabled === true,
+        applied: computed.gate.applied === true,
+        reason: computed.gate.reason,
+        dropped: computed.gate.dropped || 0,
+      }
+      : { enabled: false, applied: false, reason: null, dropped: 0 },
     match_ms: computed.match_ms,
     digest: computed.digest,
   };

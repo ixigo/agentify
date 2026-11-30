@@ -316,6 +316,10 @@ export function selectWithinBudget({ candidates = [], maxTokens, minScore = null
       candidate.reason = "stale_refs";
     } else if (candidate.seen) {
       candidate.reason = "seen_this_session";
+    } else if (candidate.gated) {
+      // Dropped by the per-prompt injection gate (ctx.js): `below_gate` for a
+      // raised relevance bar, `followup_prompt` for a short acknowledgement.
+      candidate.reason = candidate.gateReason || "below_gate";
     } else if (minScore !== null && candidate.score < minScore) {
       candidate.reason = "below_min_score";
     } else if (maxAgeDays !== null && candidate.age_days !== null && candidate.age_days > maxAgeDays) {
