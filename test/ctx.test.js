@@ -1366,3 +1366,82 @@ test("matchContext telemetry carries budget, profile, and match latency fields",
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("injectionGate skips a follow-up acknowledgement and records the saving", async () => {
+  const { matchContext } = await import("../src/core/ctx.js");
+  const { readValueEvents } = await import("../src/core/value-telemetry.js");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-gate-ack-"));
+  try {
+    // Two unrelated notes so the acknowledgement follow-up matches a note that
+    // was NOT already injected (and so is gated, not merely "seen").
+    await addNote(dir, "work on the migration pipeline resume logic and nightly backfill");
+    await addNote(dir, "continue the long-running export job carefully after a restart");
+    // First prompt of the session is never gated: the migration note injects.
+    const first = await matchContext(dir, "fix the migration pipeline resume backfill", { sessionId: "gate-ack" });
+    assert.equal(first.gate.applied, false, "first prompt is never gated");
+    assert.ok(first.notes.length >= 1, "first prompt injects the relevant note");
+
+    // A one-word continuation follow-up that still lexically matches the export
+    // note: the gate skips it entirely rather than injecting on every turn.
+    const followup = await matchContext(dir, "continue", { sessionId: "gate-ack" });
+    assert.equal(followup.gate.reason, "followup_prompt");
+    assert.equal(followup.notes.length, 0, "an acknowledgement injects no context");
+    assert.equal(followup.digest, "");
+
+    const savings = (await readValueEvents(dir)).filter((event) => event.type === "token_savings" && event.feature === "injectionGate");
+    assert.ok(savings.length >= 1, "a token_savings event is recorded for the gate");
+    const event = savings[savings.length - 1];
+    assert.equal(event.tokens_after, 0);
+    assert.ok(event.tokens_before > 0, "baseline had injectable context");
+    assert.equal(event.tokens_saved, event.tokens_before);
+    assert.equal(event.detail.reason, "followup_prompt");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("injectionGate raises the bar on follow-up prompts but exempts strong decisions", async () => {
+  const { matchContext, explainContext } = await import("../src/core/ctx.js");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-gate-bar-"));
+  try {
+    // A richly-matching decision (safety-critical, strong lexical overlap) and
+    // a weak note that only grazes the prompt within a long body of filler.
+    await addNote(dir, "chose quantum flux capacitor calibration routine over the legacy one because recalibrate throughput doubled", { type: "decision" });
+    const filler = "unrelated filler words scattered here and there across the body ".repeat(40);
+    await addNote(dir, `quantum flux appears once here then ${filler}`);
+
+    // First prompt primes the session (seq advances) and injects ONLY the
+    // decision — it avoids "quantum"/"flux" so the weak note stays unseen and
+    // can still be judged by the gate on the follow-up.
+    await matchContext(dir, "improve the capacitor calibration throughput routine", { sessionId: "gate-bar" });
+
+    // Follow-up substantive prompt: the weak (unseen) note is dropped by the
+    // gate while the strongly-overlapping decision is exempt.
+    const exp = await explainContext(dir, {}, "the quantum flux capacitor calibration recalibrate routine needs attention again now", { sessionId: "gate-bar" });
+    assert.equal(exp.gate.enabled, true);
+    const belowGate = exp.candidates.filter((candidate) => candidate.reason === "below_gate");
+    assert.ok(belowGate.length >= 1, "the weak note is dropped below the gate");
+    const decision = exp.candidates.find((candidate) => candidate.type === "decision");
+    assert.notEqual(decision?.reason, "below_gate", "a strong decision is exempt from the gate");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("injectionGate is a no-op when disabled via AGENTIFY_TOKEN_SAVINGS", async () => {
+  const { matchContext } = await import("../src/core/ctx.js");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-gate-off-"));
+  const previous = process.env.AGENTIFY_TOKEN_SAVINGS;
+  process.env.AGENTIFY_TOKEN_SAVINGS = "off";
+  try {
+    await addNote(dir, "auth token refresh uses rotating refresh tokens and a sliding expiry window");
+    await matchContext(dir, "fix the auth token refresh flow", { sessionId: "gate-off" });
+    const followup = await matchContext(dir, "yes, do it", { sessionId: "gate-off" });
+    assert.equal(followup.gate.enabled, false);
+    assert.equal(followup.gate.applied, false);
+  } finally {
+    if (previous === undefined) delete process.env.AGENTIFY_TOKEN_SAVINGS;
+    else process.env.AGENTIFY_TOKEN_SAVINGS = previous;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

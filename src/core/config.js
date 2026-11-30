@@ -120,6 +120,22 @@ const DEFAULT_CONFIG = {
       maxBudgetUsd: 0.03,
     },
   },
+  // Token-saving interventions (one switch per feature). Each is an
+  // independent kill switch; AGENTIFY_TOKEN_SAVINGS overrides per process
+  // ("off" disables all, "on" enables all, or a comma list enables only those
+  // named) so eval ablations can measure each feature in isolation.
+  tokenSavings: {
+    compactOutput: true,
+    // Opt-in: these install a PreToolUse Read|Grep hook (~170 ms per call) and
+    // fired rarely in measured sessions; enable, then re-run `agentify install`.
+    rereadGuard: false,
+    searchRedirect: false,
+    injectionGate: true,
+    precompactHandoff: true,
+    // Max characters of a delegate result returned inline; the full text is
+    // saved under the private delegate-output/ dir. 0 disables the cap.
+    delegateResultMaxChars: 4000,
+  },
   eval: {
     // Where committed eval task manifests live, relative to the repo root.
     tasksDir: "evals",

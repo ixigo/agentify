@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 
 import { ensureDir, exists, readText } from "./fs.js";
+import { loadConfig } from "./config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -21,25 +22,19 @@ const TRACKED_TOOL_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash";
 const PLAN_RENDERER_MATCHER = "ExitPlanMode";
 const PLAN_RENDERER_SOURCE_PATH = fileURLToPath(new URL("../hooks/plan-to-html.mjs", import.meta.url));
 
+// Terse command index for the always-loaded CLAUDE.md/AGENTS.md block. Every
+// command stays discoverable as a one-liner; prose that `agentify <cmd> --help`
+// already provides is dropped. The model-routing profile rule is kept (it is a
+// behavior constraint, not a help topic) but compressed to one line.
 const SHARED_BLOCK_LINES = [
-  "- `agentify ctx note \"<text>\"` — record a gotcha or open thread worth remembering in later sessions. Prefer this over ad-hoc scratch files.",
-  "- `agentify ctx decision \"chose X over Y because Z\"` — record a durable technical decision with its rationale. Query later with `agentify ctx decisions \"<topic>\"` before revisiting settled questions.",
-  "- `agentify ctx handoff` — write a handoff summary before ending a long task.",
-  "- If the user says to ignore previous context or start from scratch, disregard the injected digest; run `agentify ctx pause` when they want tracking off, `agentify ctx resume` to turn it back on, or `agentify ctx clear` to archive and reset the store.",
+  "- `agentify ctx note \"<text>\"` / `ctx decision \"chose X over Y because Z\"` — record a gotcha or durable decision; `ctx decisions \"<topic>\"` before revisiting a settled question.",
+  "- `agentify ctx handoff` — handoff summary before ending a long task. `ctx pause`/`ctx resume` toggle tracking; `ctx clear` archives and resets.",
   "- `agentify query search|def|refs|callers|impacts` — structural queries over the repo index (`agentify scan` rebuilds it if stale).",
   "- `agentify risk --since <ref>` — blast radius and suggested regression tests before finishing a change.",
-  "- `agentify test --since <ref> --run` — select and run only the tests affected by the change instead of the full suite.",
-  "",
-  "Model routing is configured (see `agentify models`). Shell out work to the model best suited for it instead of doing everything inline:",
-  "",
-  "- `agentify delegate quick \"<task>\"` — small, low-impact edits and quick questions go to a fast, cheap model. Add `--write` to let it apply edits.",
-  "- `agentify delegate review --diff <ref>` — after completing a change, get an independent review from a different model vendor before finishing.",
-  "- `agentify delegate heavy \"<task>\"` — architecture questions and gnarly debugging go to the strongest model.",
-  "- `agentify delegate research \"<question>\"` — fast lookups and summaries.",
-  "- `agentify delegate auto \"<task>\"` — let Agentify classify the task and pick the route; `agentify route explain \"<task>\"` shows the decision without running it.",
-  "- Routing profiles: pass `--profile cost|balanced|performance` ONLY when the user explicitly asks to optimize for cost (\"go all in on cost\", \"minimize spend\") or performance (\"go all in on performance\", \"maximize correctness\"). Never infer a profile from urgency or task wording; the configured default applies otherwise.",
-  "",
-  "For issue-board work (triage, pick up an item, implement in an isolated worktree, raise a draft PR), prebuilt platform workflows exist: `agentify workflow install` detects GitHub, GitLab, or Azure DevOps from the git remote and installs the skill bundle. `agentify workflow list` shows what each bundle does.",
+  "- `agentify test --since <ref> --run` — select and run only the tests the change affects.",
+  "- `agentify delegate quick|review|heavy|research|auto \"<task>\"` — route work to the best-fit model (`--write` to apply edits, `review --diff <ref>` for a cross-vendor review, `route explain` to preview the route).",
+  "- Routing profiles: pass `--profile cost|performance` ONLY when the user explicitly asks to optimize for cost or correctness; never infer one from urgency or task wording.",
+  "- `agentify workflow install|list` — issue-board workflows (GitHub/GitLab/Azure DevOps): triage, pick up an item, implement in a worktree, raise a draft PR.",
 ];
 
 export function normalizeIntegrationProvider(value, { fallback = "claude" } = {}) {
@@ -65,14 +60,10 @@ export function buildManagedBlock(provider = "claude", { hooks = false } = {}) {
         MANAGED_BLOCK_BEGIN,
         "## Agentify",
         "",
-        "Agentify provides lightweight context tracking and repo intelligence for this workspace.",
-        "File edits and commands are tracked automatically through Codex lifecycle hooks — do not log them manually.",
-        "Use these commands where they help:",
+        "Cross-session memory and repo intelligence. Edits and commands are tracked automatically through Codex lifecycle hooks — do not log them manually. All commands take `--json`; see `agentify <cmd> --help` for details.",
         "",
-        "- `agentify ctx load` — recent activity, notes, and hot files from earlier sessions. Run it when starting work if the session did not already inject it.",
+        "- `agentify ctx load` — recent activity, notes, and hot files from earlier sessions; run at task start if not already injected.",
         ...SHARED_BLOCK_LINES,
-        "",
-        "All commands support `--json` for machine-readable output.",
         MANAGED_BLOCK_END,
       ].join("\n");
     }
@@ -80,13 +71,10 @@ export function buildManagedBlock(provider = "claude", { hooks = false } = {}) {
       MANAGED_BLOCK_BEGIN,
       "## Agentify",
       "",
-      "Agentify provides lightweight context tracking and repo intelligence for this workspace.",
-      "This Codex version has no automatic lifecycle hooks, so maintain context explicitly:",
+      "Cross-session memory and repo intelligence. This Codex build has no automatic lifecycle hooks, so maintain context explicitly. All commands take `--json`; see `agentify <cmd> --help` for details.",
       "",
       "- Run `agentify ctx load` at the start of every session to pick up notes, hot files, and recent activity from earlier sessions.",
       ...SHARED_BLOCK_LINES,
-      "",
-      "All commands support `--json` for machine-readable output.",
       MANAGED_BLOCK_END,
     ].join("\n");
   }
@@ -95,14 +83,10 @@ export function buildManagedBlock(provider = "claude", { hooks = false } = {}) {
     MANAGED_BLOCK_BEGIN,
     "## Agentify",
     "",
-    "Agentify provides lightweight context tracking and repo intelligence for this workspace.",
-    "File edits and commands are tracked automatically through hooks — do not log them manually.",
-    "Use these commands where they help:",
+    "Cross-session memory and repo intelligence. Edits and commands are tracked automatically through hooks — do not log them manually. All commands take `--json`; see `agentify <cmd> --help` for details.",
     "",
-    "- `agentify ctx load` — recent activity, notes, and hot files from earlier sessions. Run it when starting work if the session did not already inject it.",
+    "- `agentify ctx load` — recent activity, notes, and hot files from earlier sessions; run at task start if not already injected. If the user says to ignore previous context, disregard the injected digest.",
     ...SHARED_BLOCK_LINES,
-    "",
-    "All commands support `--json` for machine-readable output.",
     MANAGED_BLOCK_END,
   ].join("\n");
 }
@@ -111,8 +95,8 @@ function shellQuote(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
 }
 
-export function buildManagedHooks({ planRendererPath = path.join(".claude", "hooks", PLAN_RENDERER_SCRIPT_NAME) } = {}) {
-  return {
+export function buildManagedHooks({ planRendererPath = path.join(".claude", "hooks", PLAN_RENDERER_SCRIPT_NAME), guard = false } = {}) {
+  const hooks = {
     SessionStart: [
       {
         matcher: "",
@@ -134,6 +118,16 @@ export function buildManagedHooks({ planRendererPath = path.join(".claude", "hoo
         matcher: "Bash",
         hooks: [
           { type: "command", command: "agentify ctx precheck --hook", timeout: 10 },
+        ],
+      },
+    ],
+    // Just before compaction, write a dense per-session handoff that the next
+    // SessionStart(compact) injects in place of the full digest.
+    PreCompact: [
+      {
+        matcher: "",
+        hooks: [
+          { type: "command", command: "agentify ctx precompact --hook", timeout: 10 },
         ],
       },
     ],
@@ -176,6 +170,20 @@ export function buildManagedHooks({ planRendererPath = path.join(".claude", "hoo
       },
     ],
   };
+  // Opt-in token-saving guard (tokenSavings.rereadGuard / searchRedirect): deny
+  // a redundant Read reread of an unchanged file, or redirect a whole-repo
+  // identifier Grep to the structural index. Installed only when enabled, since
+  // every Read/Grep then pays a hook start (~170 ms) for rare savings. Fails
+  // open (any error → allow), so it never blocks a tool call.
+  if (guard) {
+    hooks.PreToolUse.push({
+      matcher: "Read|Grep",
+      hooks: [
+        { type: "command", command: "agentify ctx guard --hook", timeout: 10 },
+      ],
+    });
+  }
+  return hooks;
 }
 
 // Codex's hooks system (Codex CLI >= the version that ships
@@ -190,6 +198,10 @@ export function buildManagedHooks({ planRendererPath = path.join(".claude", "hoo
 //     command is reported through `PostToolUse` with its `tool_response`, which
 //     the existing `detectCommandFailure` already parses;
 //   - the `SessionEnd` hook timeout is capped at 3s by Codex (default 1s).
+//   - no reread guard / search redirect and no PreCompact hook: those target
+//     Claude's `Read`/`Grep` tools and its compaction lifecycle, neither of
+//     which Codex has (Codex reads and searches through the shell), so wiring
+//     them here would register hooks that can never fire.
 export function buildCodexManagedHooks() {
   return {
     SessionStart: [
@@ -240,8 +252,24 @@ export function buildCodexManagedHooks() {
 
 // The managed hook set for a resolved target: Codex and Claude share the merge /
 // strip / status machinery, differing only in which events they register.
-function managedHooksForTarget(targets) {
-  return targets.provider === "codex" ? buildCodexManagedHooks() : buildManagedHooks(targets);
+function managedHooksForTarget(targets, { guard = false } = {}) {
+  return targets.provider === "codex" ? buildCodexManagedHooks() : buildManagedHooks({ ...targets, guard });
+}
+
+// Whether the opt-in Read|Grep guard hook belongs in the managed set: read from
+// the project config (explicit options.config wins), never from the per-process
+// AGENTIFY_TOKEN_SAVINGS override, so installs are reproducible.
+async function resolveGuardHookEnabled(root, options = {}) {
+  let config = options.config;
+  if (!config) {
+    try {
+      config = await loadConfig(root, {});
+    } catch {
+      config = {};
+    }
+  }
+  const settings = config?.tokenSavings || {};
+  return settings.rereadGuard === true || settings.searchRedirect === true;
 }
 
 // Capability probe: Codex advertises its hooks system through the
@@ -478,7 +506,7 @@ export async function installIntegration(root, options = {}) {
   const hooksEnabled = provider === "codex" ? codexHooksMode.supported : true;
 
   const targets = resolveIntegrationTargets(root, { ...options, provider, codexHooks: hooksEnabled });
-  const managedHooks = managedHooksForTarget(targets);
+  const managedHooks = managedHooksForTarget(targets, { guard: await resolveGuardHookEnabled(root, options) });
 
   const memoryExisted = await exists(targets.memoryPath);
   const settingsExisted = targets.settingsPath ? await exists(targets.settingsPath) : false;
@@ -615,7 +643,7 @@ export async function integrationStatus(root, options = {}) {
       // default; Claude still requires the rendered hook script to be current.
       const rendererRequired = Boolean(targets.planRendererPath);
       rendererInstalled = rendererRequired ? await isPlanRendererCurrent(targets.planRendererPath) : true;
-      hooksInstalled = !mergeManagedHooks(settings, managedHooksForTarget(targets)).changed && rendererInstalled;
+      hooksInstalled = !mergeManagedHooks(settings, managedHooksForTarget(targets, { guard: await resolveGuardHookEnabled(root, options) })).changed && rendererInstalled;
     } catch {
       hooksInstalled = false;
     }

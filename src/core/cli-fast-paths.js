@@ -40,6 +40,7 @@ export async function printHelp() {
     `    ${c("ctx")}             ${d("Context tracking: load, match, explain, precheck, note, decision(s), summarize, share, track, status, handoff, pause, resume, clear, capture-report")}`,
     `    ${c("migrate")}         ${d("Copy a folder's saved sessions to Claude: migrate [folder] [--open]")}`,
     `    ${c("delegate")}        ${d("Shell a task out to the right model: auto, quick, implement, heavy, review, research")}`,
+    `    ${c("run")}             ${d("Run a command and print compacted output, saving the full log when elided: run [--compact|--raw] -- <cmd>")}`,
     `    ${c("route")}           ${d("Explain the routing decision for a task without running it: explain")}`,
     `    ${c("models")}          ${d("Show the model routing table, active profile, provider availability, and the provider model catalog: refresh")}`,
     `    ${c("eval")}            ${d("Paired Agentify+Claude vs plain-Claude benchmarks: init, run, report, compare, list")}`,

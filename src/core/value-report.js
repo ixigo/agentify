@@ -79,6 +79,61 @@ function focusedTestTotals(events) {
   };
 }
 
+// Human labels for the token-saving interventions (token-savings.js features).
+// Unknown features fall back to their raw name so a new feature still renders.
+const TOKEN_SAVING_FEATURE_LABELS = {
+  compactOutput: "Compact command output",
+  rereadGuard: "Re-read guard",
+  searchRedirect: "Search → index redirect",
+  injectionGate: "Per-prompt injection gate",
+  precompactHandoff: "Pre-compact handoff",
+  delegateResultCap: "Delegate result cap",
+};
+
+function tokenSavingFeatureLabel(feature) {
+  return TOKEN_SAVING_FEATURE_LABELS[feature] || String(feature || "unknown");
+}
+
+// Aggregate `token_savings` value events by feature: event count and total
+// tokens before/after/saved, plus whether any contributing event was an
+// estimate (~4 chars/token) so the report never presents an estimate as a
+// measurement.
+function tokenSavingsTotals(events) {
+  const savings = events.filter((event) => event.type === "token_savings");
+  const byFeature = new Map();
+  let tokensBefore = 0;
+  let tokensAfter = 0;
+  let tokensSaved = 0;
+  let anyEstimated = false;
+  for (const event of savings) {
+    const feature = String(event.feature || "unknown");
+    const bucket = byFeature.get(feature)
+      || { feature, label: tokenSavingFeatureLabel(feature), events: 0, tokens_before: 0, tokens_after: 0, tokens_saved: 0, estimated: false };
+    bucket.events += 1;
+    bucket.tokens_before += finite(event.tokens_before);
+    bucket.tokens_after += finite(event.tokens_after);
+    bucket.tokens_saved += finite(event.tokens_saved);
+    if (event.estimated !== false) {
+      bucket.estimated = true;
+      anyEstimated = true;
+    }
+    byFeature.set(feature, bucket);
+    tokensBefore += finite(event.tokens_before);
+    tokensAfter += finite(event.tokens_after);
+    tokensSaved += finite(event.tokens_saved);
+  }
+  const features = [...byFeature.values()]
+    .sort((left, right) => right.tokens_saved - left.tokens_saved || left.feature.localeCompare(right.feature));
+  return {
+    events: savings.length,
+    tokens_before: tokensBefore,
+    tokens_after: tokensAfter,
+    tokens_saved: tokensSaved,
+    estimated: anyEstimated,
+    by_feature: features,
+  };
+}
+
 function aggregateMemoryEconomics(reports) {
   // A report with multiple baseline arms reuses the same Agentify recalls in
   // every comparison. Summing those comparisons would count the treatment
@@ -234,6 +289,7 @@ export async function buildValueReport(root, options = {}) {
   const events = allEvents.filter((event) => String(event.ts || "") >= cutoff);
   const context = contextEventTotals(events);
   const tests = focusedTestTotals(events);
+  const tokenSavings = tokenSavingsTotals(events);
   const totals = stats.delegations.totals;
   const delegations = {
     runs: totals.count,
@@ -273,6 +329,7 @@ export async function buildValueReport(root, options = {}) {
     context,
     delegations,
     tests,
+    token_savings: tokenSavings,
     cost_per_passing_task: costPerPassingTask,
     daily: dailySeries({ days, now, events, delegationDaily: stats.delegations.daily }),
     evidence: {
@@ -288,6 +345,23 @@ export async function buildValueReport(root, options = {}) {
       ],
     },
   };
+}
+
+// Terminal lines for the token-savings ledger. "estimated (~4 chars/token)" is
+// shown whenever any contributing event was an estimate, so a reader never
+// mistakes an estimate for a measurement. Zero events renders a plain notice.
+function tokenSavingsLines(savings) {
+  if (!savings || savings.events === 0) {
+    return ["- none recorded"];
+  }
+  const estimatedNote = savings.estimated ? " — estimated (~4 chars/token)" : "";
+  const lines = [
+    `- ${formatNumber(savings.tokens_saved)} token(s) saved across ${formatNumber(savings.events)} event(s) (${formatNumber(savings.tokens_before)} → ${formatNumber(savings.tokens_after)})${estimatedNote}`,
+  ];
+  for (const feature of savings.by_feature) {
+    lines.push(`  - ${feature.label}: ${formatNumber(feature.tokens_saved)} saved across ${formatNumber(feature.events)} event(s)${feature.estimated ? " (estimated)" : ""}`);
+  }
+  return lines;
 }
 
 export function renderValueReport(report) {
@@ -335,6 +409,9 @@ export function renderValueReport(report) {
     `- amortized cost at break-even: ${amortized}`,
     `- repeated-failure cost avoided: ${formatCost(repeated.cost_usd)} across ${repeated.pairs} paired failure(s); ${repeated.turns ?? "not reported"} turn(s)`,
     `- coverage: ${memory.eligible_eval_reports}/${memory.eval_reports} eval report(s) with one multisession baseline; ${memory.excluded_multi_baseline_reports} multi-baseline report(s) excluded`,
+    "",
+    "Token savings:",
+    ...tokenSavingsLines(report.token_savings),
     "",
     "Evidence notes:",
     ...report.evidence.limitations.map((item) => `- ${item}`),
@@ -384,6 +461,18 @@ function delegationRows(byKind) {
     <td class="number">${formatNumber(Math.max(0, bucket.count - bucket.failures))}</td>
     <td class="number">${escapeHtml(bucket.costed_records > 0 ? formatCost(bucket.cost_usd) : "—")}</td>
     <td class="number">${escapeHtml(formatDuration(bucket.count > 0 ? bucket.duration_ms / bucket.count : null))}</td>
+  </tr>`).join("");
+}
+
+function tokenSavingsRows(savings) {
+  if (!savings || savings.by_feature.length === 0) {
+    return '<tr><td colspan="4" class="empty">No token savings were recorded in this window.</td></tr>';
+  }
+  return savings.by_feature.map((feature) => `<tr>
+    <th scope="row">${escapeHtml(feature.label)}${feature.estimated ? ' <small>(estimated)</small>' : ""}</th>
+    <td class="number">${formatNumber(feature.events)}</td>
+    <td class="number">${formatNumber(feature.tokens_saved)}</td>
+    <td class="number">${formatNumber(feature.tokens_before)} → ${formatNumber(feature.tokens_after)}</td>
   </tr>`).join("");
 }
 
@@ -652,6 +741,13 @@ export function renderValueHtml(report, options = {}) {
             <tr><th scope="row">Repeated-failure cost avoided</th><td class="number">${escapeHtml(repeatedFailureCost)}</td></tr>
             <tr><th scope="row">Repeated-failure turns avoided</th><td class="number">${escapeHtml(repeatedFailureTurns)} <small>(${repeatedFailure.pairs} pair(s))</small></td></tr>
           </tbody></table></div>
+        </article>
+        <article class="card panel">
+          <h2>Token savings</h2>
+          <p class="panel-copy">${report.token_savings.events > 0
+    ? `${formatNumber(report.token_savings.tokens_saved)} token(s) saved across ${formatNumber(report.token_savings.events)} intervention event(s)${report.token_savings.estimated ? " — estimated (~4 chars/token)" : ""}.`
+    : "No token-saving interventions were recorded in this window."}</p>
+          <div class="table-wrap"><table><caption>Token savings by intervention${report.token_savings.estimated ? " — estimated (~4 chars/token)" : ""}</caption><thead><tr><th scope="col">Feature</th><th scope="col">Events</th><th scope="col">Tokens saved</th><th scope="col">Before → after</th></tr></thead><tbody>${tokenSavingsRows(report.token_savings)}</tbody></table></div>
         </article>
       </div>
     </section>

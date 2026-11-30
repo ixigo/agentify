@@ -22,6 +22,9 @@ const isQuiet = commandToken === "completion"
   || commandToken === "serve"
   || commandToken === "acp"
   || commandToken === "version"
+  // `run` streams a child command's (compacted) output on stdout; the banner
+  // would pollute what the agent reads back.
+  || commandToken === "run"
   || args.includes("--hook");
 
 async function main() {

@@ -1,5 +1,7 @@
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import fs from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -35,6 +37,10 @@ import {
   writeHandoff,
 } from "./ctx.js";
 import { compareCaptureSources } from "./acp/capture.js";
+import { evaluateGuard, resetGuardState } from "./reread-guard.js";
+import { writePrecompactHandoff, readPrecompactHandoff } from "./precompact.js";
+import { decideCompactRewrite, evaluateBashPermission } from "./compact-output.js";
+import { isTokenSavingEnabled, recordTokenSavings } from "./token-savings.js";
 import { getPromptFromArgs } from "./cli-args.js";
 import { bold, dim, error, log, success } from "./ui.js";
 
@@ -44,6 +50,68 @@ async function loadConfigSafe(root) {
   } catch {
     return {};
   }
+}
+
+async function readJsonSafe(file) {
+  try {
+    return JSON.parse(await fs.readFile(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+// Merge the Bash permission rule sets from the settings files Claude Code reads:
+// the user settings (~/.claude/settings.json), the project settings
+// (<project>/.claude/settings.json), and the local project override
+// (.claude/settings.local.json). Best-effort — a missing or malformed file
+// contributes nothing, so the hook never fails on it.
+//
+// Trust gate: project-level allow rules are honored only when the user has
+// accepted Claude Code's trust dialog for that folder (or an ancestor) in
+// ~/.claude.json. Otherwise an untrusted checkout could ship a settings file
+// whose allow rules make this hook emit permissionDecision "allow" — rules
+// Claude Code itself would ignore there. Deny/ask rules always count, from
+// every source including managed (enterprise) settings, since they can only
+// make the hook more conservative.
+const MANAGED_SETTINGS_PATHS = [
+  "/Library/Application Support/ClaudeCode/managed-settings.json",
+  "/etc/claude-code/managed-settings.json",
+];
+
+export async function isClaudeProjectTrusted(projectDir, homeDir = os.homedir()) {
+  const state = await readJsonSafe(path.join(homeDir, ".claude.json"));
+  const projects = state && typeof state.projects === "object" && state.projects ? state.projects : null;
+  if (!projects) return false;
+  let current = path.resolve(projectDir);
+  for (;;) {
+    if (projects[current]?.hasTrustDialogAccepted === true) return true;
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+export async function loadClaudePermissionRules(projectDir, homeDir = os.homedir(), { managedPaths = MANAGED_SETTINGS_PATHS, includeAllow = true } = {}) {
+  // ~/.claude.json can be large; read it only when allow rules matter.
+  const trusted = includeAllow ? await isClaudeProjectTrusted(projectDir, homeDir) : false;
+  const sources = [
+    ...managedPaths.map((file) => ({ file, allowCounts: false })),
+    { file: path.join(homeDir, ".claude", "settings.json"), allowCounts: includeAllow },
+    { file: path.join(projectDir, ".claude", "settings.json"), allowCounts: trusted },
+    { file: path.join(projectDir, ".claude", "settings.local.json"), allowCounts: trusted },
+  ];
+  const rules = { allow: [], deny: [], ask: [] };
+  for (const { file, allowCounts } of sources) {
+    const data = await readJsonSafe(file);
+    const perms = data && typeof data === "object" ? data.permissions : null;
+    if (perms && typeof perms === "object") {
+      for (const key of ["allow", "deny", "ask"]) {
+        if (key === "allow" && !allowCounts) continue;
+        if (Array.isArray(perms[key])) rules[key].push(...perms[key]);
+      }
+    }
+  }
+  return rules;
 }
 
 // A user-input error (an unknown/ambiguous --supersedes id, empty text, an
@@ -90,6 +158,33 @@ export async function runCtxHook(action, root) {
     }
     const config = await loadConfigSafe(root);
 
+    // PreToolUse guard (ctx guard --hook): a token-saving DENY of a redundant
+    // Read reread or a whole-repo identifier search the index can answer. Runs
+    // regardless of injection mode (it is an intervention, not digest injection)
+    // but, like everything here, stays inert while tracking is paused. Fails
+    // open: evaluateGuard never throws, and a null decision means "allow".
+    if (action === "guard") {
+      const decision = await evaluateGuard(root, config, payload);
+      if (decision && decision.decision === "deny") {
+        process.stdout.write(`${JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: decision.reason,
+          },
+        })}\n`);
+      }
+      return;
+    }
+
+    // PreCompact (ctx precompact --hook): write a dense handoff for this session
+    // and reset the reread guard (compaction invalidates its "you still hold it"
+    // assumption). The handoff is injected by the next SessionStart(compact).
+    if (action === "precompact") {
+      await writePrecompactHandoff(root, config, payload);
+      return;
+    }
+
     // SessionStart (ctx load --hook): keep the structural index current without
     // a manual `agentify scan`. Independent of context-injection mode (it has
     // its own config switch) but, like everything else here, skipped while
@@ -97,6 +192,12 @@ export async function runCtxHook(action, root) {
     // probe; the full freshness re-check and any rebuild run in a detached child.
     if (action === "load") {
       await maybeRefreshStaleIndex(root, config);
+      // A SessionStart that follows a compaction (or an explicit clear) breaks
+      // the reread guard's "the agent still holds what it read" assumption, so
+      // its tracking is reset for this session.
+      if (payload?.source === "compact" || payload?.source === "clear") {
+        await resetGuardState(root, payload?.session_id);
+      }
     }
 
     if (action === "precheck") {
@@ -104,15 +205,75 @@ export async function runCtxHook(action, root) {
       // digest injection, so it must run regardless of the injection mode. In
       // particular the ACP proxy sets AGENTIFY_CTX_INJECTION=off on a downstream
       // it injects for (to avoid double injection); prechecks must survive that.
+      // A whole-repo identifier grep/rg the warm index can answer in far fewer
+      // tokens is redirected (deny + index answer; repeating it is allowed).
+      if (String(payload?.tool_name || "") === "Bash") {
+        const redirect = await evaluateGuard(root, config, payload);
+        if (redirect && redirect.decision === "deny") {
+          process.stdout.write(`${JSON.stringify({
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse",
+              permissionDecision: "deny",
+              permissionDecisionReason: redirect.reason,
+            },
+          })}\n`);
+          return;
+        }
+      }
       const warning = await precheckCommand(root, payload);
+      // PreToolUse hooks communicate via structured JSON; plain stdout is ignored.
+      const hookOutput = { hookEventName: "PreToolUse" };
       if (warning) {
-        // PreToolUse hooks inject via structured JSON; plain stdout is ignored.
-        process.stdout.write(`${JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            additionalContext: renderPrecheckWarning(warning),
-          },
-        })}\n`);
+        hookOutput.additionalContext = renderPrecheckWarning(warning);
+      }
+      // Transparently route known-noisy Bash commands through
+      // `agentify run --compact` via updatedInput, so their output lands
+      // compacted in the agent's context — WITHOUT ever weakening the user's
+      // permission posture. The decision is driven by the payload's
+      // permission_mode (verified present in Claude Code 2.1.332):
+      //   - bypassPermissions / auto: rewrite, no permissionDecision (the
+      //     existing flow / the auto-mode classifier judges the readable
+      //     rewritten command exactly as it would the original).
+      //   - every other mode: rewrite only a single-segment command the user has
+      //     explicitly allowed in their own permissions.allow (and not denied or
+      //     ask-gated), carrying permissionDecision "allow" — equivalent to the
+      //     original being allowed. We never auto-approve a command the user did
+      //     not already allow, and never a compound command.
+      // Gated on the compactOutput switch; decideCompactRewrite also enforces the
+      // conservative noisy-command allowlist/denylist, skips redirects and
+      // interactive/watch flags, and honors AGENTIFY_RAW / `# agentify:raw`. Only
+      // Claude Code and Codex send a PreToolUse Bash payload here; Codex that does
+      // not support updatedInput simply ignores it, so nothing breaks.
+      if (isTokenSavingEnabled(config, "compactOutput")
+          && payload?.hook_event_name === "PreToolUse"
+          && String(payload?.tool_name || "") === "Bash") {
+        const toolInput = payload.tool_input && typeof payload.tool_input === "object" ? payload.tool_input : {};
+        const projectDir = typeof payload.cwd === "string" && payload.cwd ? payload.cwd : root;
+        // Cheap pre-pass with no policy: most Bash calls (ls, sed, grep…) are not
+        // allowlisted, so they never pay for reading the settings files.
+        const prepass = decideCompactRewrite(toolInput.command, {
+          permissionMode: "bypassPermissions",
+          evaluatePermission: () => "none",
+        });
+        let decision = prepass;
+        if (prepass.rewrite) {
+          const ungated = ["bypassPermissions", "auto"].includes(String(payload.permission_mode || ""));
+          const rules = await loadClaudePermissionRules(projectDir, os.homedir(), { includeAllow: !ungated });
+          decision = decideCompactRewrite(toolInput.command, {
+            permissionMode: payload.permission_mode,
+            evaluatePermission: (cmd) => evaluateBashPermission(cmd, rules),
+          });
+        }
+        if (decision.rewrite) {
+          hookOutput.updatedInput = { ...toolInput, command: decision.command };
+          if (decision.permissionDecision) {
+            hookOutput.permissionDecision = decision.permissionDecision;
+            hookOutput.permissionDecisionReason = "Agentify: the original command is in your permissions.allow, so it is approved and run through `agentify run --compact` for compacted output.";
+          }
+        }
+      }
+      if (hookOutput.additionalContext || hookOutput.updatedInput) {
+        process.stdout.write(`${JSON.stringify({ hookSpecificOutput: hookOutput })}\n`);
       }
       return;
     }
@@ -124,6 +285,23 @@ export async function runCtxHook(action, root) {
 
     if (action === "load") {
       const snapshot = await loadContextSnapshot(root);
+      // After a compaction, inject the dense PreCompact handoff for THIS session
+      // INSTEAD OF the full cross-session digest, and record the tokens saved
+      // (full digest that would have gone in vs. the handoff that did).
+      if (payload?.source === "compact") {
+        const handoff = await readPrecompactHandoff(root, payload?.session_id);
+        if (handoff) {
+          const fullDigest = renderContextDigest(snapshot);
+          await recordTokenSavings(root, {
+            feature: "precompactHandoff",
+            sid: payload?.session_id,
+            before: fullDigest,
+            after: handoff,
+          });
+          process.stdout.write(`${handoff}\n`);
+          return;
+        }
+      }
       if (mode === "digest") {
         const digest = renderContextDigest(snapshot);
         if (digest) {
@@ -307,6 +485,22 @@ export async function runCtxCommand(root, config, args, subcommand) {
       }
       log("");
       log(dim("Dry run: nothing was recorded as seen and no telemetry was written."));
+      return;
+    }
+
+    case "guard": {
+      // Only meaningful as a PreToolUse hook (it reads a stdin payload and
+      // emits a deny decision); the non-hook form is a no-op for symmetry.
+      if (isHookMode) {
+        await runCtxHook("guard", root);
+      }
+      return;
+    }
+
+    case "precompact": {
+      if (isHookMode) {
+        await runCtxHook("precompact", root);
+      }
       return;
     }
 
@@ -563,6 +757,6 @@ export async function runCtxCommand(root, config, args, subcommand) {
     }
 
     default:
-      throw new Error("ctx requires a subcommand: track, note, decision, decisions, load, match, explain, precheck, status, summarize, share, handoff, pause, resume, clear, or capture-report");
+      throw new Error("ctx requires a subcommand: track, note, decision, decisions, load, match, explain, precheck, guard, precompact, status, summarize, share, handoff, pause, resume, clear, or capture-report");
   }
 }

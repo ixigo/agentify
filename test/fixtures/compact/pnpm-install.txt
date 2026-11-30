@@ -1,0 +1,19 @@
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Progress: resolved 142, reused 140, downloaded 0, added 0
+Progress: resolved 642, reused 640, downloaded 2, added 0
+Progress: resolved 843, reused 840, downloaded 3, added 0
+Progress: resolved 843, reused 840, downloaded 3, added 120
+Progress: resolved 843, reused 840, downloaded 3, added 640
+Progress: resolved 843, reused 840, downloaded 3, added 843, done
+ WARN  deprecated eslint@8.57.1: This version is no longer supported.
+ WARN  deprecated rimraf@3.0.2: Rimraf versions prior to v4 are no longer supported.
+
+dependencies:
++ yaml 2.4.5
+
+devDependencies:
++ eslint 8.57.1
++ typescript 5.4.5
+
+Done in 3.2s

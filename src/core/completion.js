@@ -96,11 +96,18 @@ const COMMANDS = [
     ],
     flags: [
       flag("--write", { description: "Allow the delegated model to apply edits" }),
+      flag("--full", { description: "Return the full result inline (bypass the delegate result cap)" }),
       flag("--model", { valueKind: "text", description: "Override the route model" }),
       flag("--provider", { values: DELEGATE_PROVIDER_NAMES, description: "Override the route provider" }),
       flag("--timeout", { valueKind: "number", description: "Timeout in seconds" }),
       flag("--profile", { values: ["cost", "balanced", "performance"], description: "Optimization profile for this run" }),
       flag("--dry-run", { description: "Explain the routing decision without running" }),
+    ],
+  }),
+  command("run", "Run a command and print compacted output (saves full output when elided)", {
+    flags: [
+      flag("--compact", { description: "Compact the combined output (default)" }),
+      flag("--raw", { description: "Print output verbatim, no compaction" }),
     ],
   }),
   command("route", "Explain routing decisions", {

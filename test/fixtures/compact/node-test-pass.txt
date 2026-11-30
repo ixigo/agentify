@@ -1,0 +1,13 @@
+✔ createRunReporter persists output and HTML report (7.98425ms)
+✔ createRunReporter shows test output truncation metadata in HTML (2.115083ms)
+✔ createRunReporter surfaces execution timeout state (2.554875ms)
+✔ createRunReporter redacts test stdout and stderr in persisted artifacts (1.746958ms)
+✔ createRunReporter uses live loader milestones on interactive stderr (2.144375ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 79.147542

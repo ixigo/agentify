@@ -81,6 +81,81 @@ test("ctx track --hook exits cleanly on malformed stdin", async () => {
   }
 });
 
+test("ctx guard --hook allows a first read and denies an identical unchanged reread", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-e2e-guard-"));
+  try {
+    const cacheHome = path.join(root, "global-cache");
+    const file = path.join(root, "target.txt");
+    await fs.writeFile(file, "alpha\nbeta\ngamma\n", "utf8");
+    const payload = JSON.stringify({
+      session_id: "guard-session",
+      hook_event_name: "PreToolUse",
+      tool_name: "Read",
+      tool_input: { file_path: file },
+    });
+    const env = { XDG_CACHE_HOME: cacheHome, AGENTIFY_TOKEN_SAVINGS: "rereadGuard" };
+
+    // First read — allowed, no output. (The guard is opt-in; enabled per process.)
+    const first = await runCli(["ctx", "guard", "--hook", "--root", root], { stdin: payload, env });
+    assert.equal(first.code, 0, `stderr: ${first.stderr}`);
+    assert.equal(first.stdout, "");
+
+    // Identical reread — denied via structured PreToolUse JSON.
+    const second = await runCli(["ctx", "guard", "--hook", "--root", root], { stdin: payload, env });
+    assert.equal(second.code, 0, `stderr: ${second.stderr}`);
+    const decision = JSON.parse(second.stdout);
+    assert.equal(decision.hookSpecificOutput.hookEventName, "PreToolUse");
+    assert.equal(decision.hookSpecificOutput.permissionDecision, "deny");
+    assert.match(decision.hookSpecificOutput.permissionDecisionReason, /unchanged since you read it/i);
+
+    // Immediate identical retry — allowed again (escape hatch).
+    const third = await runCli(["ctx", "guard", "--hook", "--root", root], { stdin: payload, env });
+    assert.equal(third.stdout, "");
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("ctx precompact --hook writes a handoff that SessionStart(compact) injects instead of the digest", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-e2e-precompact-"));
+  try {
+    const cacheHome = path.join(root, "global-cache");
+    const env = { XDG_CACHE_HOME: cacheHome };
+    const contextDir = path.join(root, ".agentify", "context");
+    await fs.mkdir(contextDir, { recursive: true });
+    const sid = "compact1";
+    const events = [
+      { ts: "2026-11-30T10:00:00Z", sid, type: "edit", path: "src/pay.js" },
+      { ts: "2026-11-30T10:01:00Z", sid, type: "edit", path: "src/pay.js" },
+      { ts: "2026-11-30T10:02:00Z", sid, type: "cmd", cmd: "pnpm test", fail: true, err: "2 failing", exit: 1 },
+    ];
+    await fs.writeFile(path.join(contextDir, "events.jsonl"), events.map((e) => JSON.stringify(e)).join("\n") + "\n", "utf8");
+
+    // PreCompact writes the handoff (silent).
+    const pre = await runCli(["ctx", "precompact", "--hook", "--root", root], {
+      stdin: JSON.stringify({ session_id: sid, hook_event_name: "PreCompact" }),
+      env,
+    });
+    assert.equal(pre.code, 0, `stderr: ${pre.stderr}`);
+    assert.equal(pre.stdout, "");
+    const store = JSON.parse(await fs.readFile(path.join(contextDir, "precompact-handoff.json"), "utf8"));
+    assert.ok(store[sid] && /pay\.js/.test(store[sid].handoff));
+
+    // SessionStart(source=compact) injects the handoff, not the full digest.
+    const start = await runCli(["ctx", "load", "--hook", "--root", root], {
+      stdin: JSON.stringify({ session_id: sid, hook_event_name: "SessionStart", source: "compact" }),
+      env,
+    });
+    assert.equal(start.code, 0, `stderr: ${start.stderr}`);
+    assert.match(start.stdout, /Agentify handoff \(context was compacted/);
+    assert.match(start.stdout, /pay\.js/);
+    // The full cross-session digest header must NOT be present.
+    assert.doesNotMatch(start.stdout, /Agentify context \(from previous sessions\)/);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test("AGENTIFY_CTX=off suppresses context writes but not the global invocation tick", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "agentify-e2e-paused-"));
   try {
