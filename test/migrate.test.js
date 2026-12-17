@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { migrateContext, migrateAllContexts, planMigration } from "../src/core/migrate.js";
-import { openMigratedSessions, validateDesktopOpen } from "../src/core/migration-desktop.js";
+import { openInClaudeDesktop, openMigratedSessions, validateDesktopOpen } from "../src/core/migration-desktop.js";
 
 const execFileAsync = promisify(execFile);
 const mainCli = path.resolve("src/cli.js");
@@ -76,22 +76,44 @@ test("folder CLI imports descendants but excludes siblings, and repeat imports p
   }
 });
 
-test("desktop handoff uses argument-safe links, preserves failed imports, and never opens previews", async () => {
+test("openInClaudeDesktop prefers the documented CLI and falls back to the deep link on macOS", async () => {
+  const cliCalls = [];
+  const okExec = async (...args) => { cliCalls.push(args); };
+  assert.equal(await openInClaudeDesktop("abc-123", { exec: okExec, platform: "darwin" }), "cli");
+  assert.deepEqual(cliCalls[0].slice(0, 2), ["claude", ["--desktop", "--resume", "abc-123"]]);
+
+  // darwin + older/missing Claude Code -> fall back to the private claude://resume link.
+  const fallbackCalls = [];
+  const cliFails = async (cmd, ...rest) => {
+    fallbackCalls.push([cmd, ...rest]);
+    if (cmd === "claude") throw new Error("unknown option --desktop");
+  };
+  assert.equal(await openInClaudeDesktop("abc-123", { exec: cliFails, platform: "darwin" }), "deeplink");
+  assert.deepEqual(fallbackCalls[1].slice(0, 2), ["/usr/bin/open", ["-a", "/Applications/Claude.app", "claude://resume?session=abc-123"]]);
+
+  // Non-macOS has no deep-link fallback: rethrow the CLI failure.
+  await assert.rejects(openInClaudeDesktop("abc-123", { exec: async () => { throw new Error("boom"); }, platform: "linux" }), /boom/);
+
+  // Reject malformed session ids before touching exec.
+  await assert.rejects(openInClaudeDesktop("../evil", { exec: async () => assert.fail("exec ran with bad id") }), /Invalid session id/);
+});
+
+test("desktop handoff preserves failed imports and never opens previews", async () => {
   const session = (id) => ({ native: { id, desktop: { status: "ready-for-desktop-resume" } } });
   const result = { sessions: [session("first"), session("second"), session("third")], warnings: [] };
   const calls = [];
-  await openMigratedSessions(result, async (...args) => {
-    calls.push(args);
-    if (calls.length === 2) throw new Error("App unavailable");
+  await openMigratedSessions(result, async (cmd, argv) => {
+    calls.push([cmd, argv]);
+    if (JSON.stringify(argv).includes("second")) throw new Error("App unavailable");
   });
-  assert.equal(calls.length, 3);
-  assert.deepEqual(calls[0].slice(0, 2), ["/usr/bin/open", ["-a", "/Applications/Claude.app", "claude://resume?session=first"]]);
+  assert.deepEqual(calls[0], ["claude", ["--desktop", "--resume", "first"]]);
   assert.deepEqual(result.desktop_open, { requested: 2, failed: 1 });
   assert.match(result.warnings[0], /imported thread is saved/);
+  assert.equal(result.sessions[0].native.desktop.status, "desktop-open-requested");
   assert.equal(result.sessions[1].native.desktop.status, "ready-for-desktop-resume");
   await openMigratedSessions({ ...result, dry_run: true }, () => assert.fail("preview opened app"));
   assert.throws(() => validateDesktopOpen({ targetSurface: "cli" }), /requires --to/);
-  assert.throws(() => validateDesktopOpen({ targetSurface: "desktop" }, "linux"), /macOS/);
+  assert.doesNotThrow(() => validateDesktopOpen({ targetSurface: "desktop" }, "linux"));
   assert.throws(() => validateDesktopOpen({ targetSurface: "desktop", claudeHome: "/tmp/custom" }, "darwin"), /default/);
 });
 

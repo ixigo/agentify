@@ -35,14 +35,75 @@ Dollar figures Agentify shows are API-equivalent estimates, not your bill.
 
 ## Install
 
+One line installs the CLI from GitHub — no npm-registry release required. It checks your
+toolchain, installs the latest release tag, and prints next steps:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash
+```
 
+Then wire it into a repo:
+
+```bash
 cd /path/to/your/repo
 agentify install            # guidance + hooks + index (MCP for CC/Codex is opt-in: --mcp)
 agentify status             # what is wired
-agentify uninstall          # removes only Agentify's managed blocks and hooks
 ```
+
+**Prerequisites**
+
+| Tool | Version | Why |
+| --- | --- | --- |
+| Node.js | ≥ 22 | runs the CLI (ESM) |
+| Git | any recent | repo detection + the installer resolves the release tag |
+| npm | ships with Node | performs the global install |
+| Claude Code / Codex | optional | automatic lifecycle hooks; any other agent uses the CLI or MCP |
+
+**Other ways to install**
+
+```bash
+# npm global, pinned to a tag or branch
+npm install -g "git+https://github.com/ixigo/agentify.git#v0.5.1"
+
+# pnpm global
+pnpm add -g "git+https://github.com/ixigo/agentify.git"
+
+# from source (for development)
+git clone https://github.com/ixigo/agentify.git && cd agentify
+pnpm install && pnpm link --global
+```
+
+The installer honours `NO_COLOR` and skips colour when output is not a terminal. Pin a ref
+with `AGENTIFY_REF=<branch|tag|sha>` or install from a fork with `AGENTIFY_REPO=owner/repo`.
+
+**Verify**
+
+```bash
+agentify --version
+agentify doctor             # toolchain + provider readiness
+```
+
+**Upgrade** — re-run the one-liner, or `agentify version --check` to compare against the
+latest release first.
+
+**Uninstall**
+
+```bash
+agentify uninstall          # removes only Agentify's managed blocks and hooks from a repo
+npm uninstall -g agentify   # removes the CLI itself
+```
+
+**Troubleshooting**
+
+- `agentify: command not found` after install — your npm global bin is not on `PATH`. Add
+  the directory from `npm bin -g` to `PATH`, or set a user-writable prefix:
+  `npm config set prefix ~/.local && export PATH="$HOME/.local/bin:$PATH"`, then re-run.
+- `EACCES` / permission denied on global install — use the user-prefix fix above instead of
+  `sudo`.
+- Node too old — the installer stops if Node is below 22; install a current Node and re-run.
+
+Prefer a walkthrough? The [HTML install guide](https://ixigo.github.io/agentify/pages/install.html)
+has copy buttons, per-manager tabs, and the full first-run flow.
 
 ## How it works
 

@@ -34,6 +34,18 @@ const COMMANDS = [
       flag("--output", { valueKind: "path", description: "New migration archive directory" }),
     ],
   }),
+  command("sessions", "List resumable Claude/Codex sessions with their resume command", {
+    flags: [
+      flag("--all", { description: "List sessions from every project (default: this repo)" }),
+      flag("--print", { valueKind: "text", description: "Print the resume command for a session id" }),
+      flag("--fork", { description: "With --print or the picker: fork instead of resume" }),
+      flag("--html", { valueKind: "path", description: "Write a static HTML page and open it" }),
+      flag("--serve", { description: "Start a token-gated localhost dashboard" }),
+      flag("--no-open", { description: "With --html: write the page without opening a browser" }),
+      flag("--codex-home", { valueKind: "path", description: "Codex data directory" }),
+      flag("--claude-home", { valueKind: "path", description: "Claude data directory" }),
+    ],
+  }),
   command("install", "Detect providers, wire guidance and hooks, build the index (MCP registration is opt-in)", {
     aliases: ["init"],
     flags: [
@@ -64,10 +76,22 @@ const COMMANDS = [
   command("ctx", "Lightweight context tracking", {
     subcommands: [
       subcommand("load", "Print a digest of recent activity and notes"),
+      subcommand("history", "Browse tracked events, notes, and decisions (interactive TUI on a TTY)", {
+        flags: [
+          flag("--scope", { values: ["all", "commands", "failures", "edits", "notes"], description: "Initial scope filter" }),
+          flag("--limit", { valueKind: "number", description: "Max rows for the non-interactive list (default 50)" }),
+        ],
+      }),
       subcommand("match", "Show context relevant to a task prompt"),
       subcommand("note", "Record a note for future sessions"),
       subcommand("track", "Record a context event from a Claude Code hook payload", {
         flags: [flag("--hook", { description: "Hook mode: read stdin, never fail" })],
+      }),
+      subcommand("push", "Ingest NDJSON events from stdin or a file (generic harness bridge)", {
+        flags: [
+          flag("--file", { valueKind: "file", description: "Read NDJSON from this file instead of stdin" }),
+          flag("--source", { valueKind: "text", description: "Tag events with this harness name" }),
+        ],
       }),
       subcommand("status", "Show context tracking status"),
       subcommand("summarize", "Summarize a session into the context store", {

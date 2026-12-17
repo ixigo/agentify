@@ -13,7 +13,7 @@ Defaults to Codex -> Claude Desktop's Code tab; original sessions stay intact.
   --to <destination>    claude, claude-desktop (default), or codex
   --input <path>        ChatGPT conversations.json or extracted export directory
   --root <path>         Alternative to the positional folder; includes subfolders
-  --open                Open imported threads in Claude Desktop (macOS)
+  --open                Open imported threads in Claude Desktop
   --all                 Migrate saved threads across all project directories
   --session <id>        Find a source session across projects (or within --root)
   --include-global      Also archive global instructions and memory

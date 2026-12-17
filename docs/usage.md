@@ -288,6 +288,29 @@ Decisions are notes with `type: decision` (`ctx note --type decision` is equival
 
 **When to record one:** any time the agent (or you) makes a choice a future session could plausibly reverse without context — library picks, storage formats, API shapes, deliberately-rejected alternatives. The managed guidance block teaches the agent to do this on its own.
 
+## Browsing history
+
+`agentify ctx history` is an interactive browser over the whole ctx store — tracked events (commands with their exit status, file edits, session ends), plus notes and decisions, newest first. On a terminal it opens a full-screen, type-to-filter list in the spirit of Atuin's search UI:
+
+```bash
+agentify ctx history                 # interactive TUI (on a TTY)
+agentify ctx history --scope failures  # start filtered to failed commands
+agentify ctx history --json           # machine-readable list (no TUI)
+agentify ctx history --limit 100      # non-interactive: cap the printed list (default 50)
+```
+
+Key bindings in the TUI:
+
+- **type** to filter (every space-separated term must match; ranked by match position)
+- **↑ / ↓ / PgUp / PgDn / Home / End** — move the selection
+- **Tab** — cycle scopes: *All → Commands → Failures → Edits → Notes*
+- **Backspace** — edit the query
+- **Enter** — print the selected item's full text (for a command, the command itself) to stdout and exit
+- **Ctrl+Y** — print the selected item as JSON and exit
+- **Esc / Ctrl-C**, or **q** while the query is empty — exit without printing
+
+When stdout is not a TTY (piped, redirected, or `--json`), it prints a plain list — `--limit` bounds it, `--scope` picks the slice — so it composes in scripts. Respects `NO_COLOR`.
+
 ## Context injection modes
 
 By default (`context.injection: relevant` in `.agentify.yaml`) context arrives only when it matters: the session starts with a one-line pointer, and each prompt you type is matched against the store — only related notes, session summaries, files, and past failures are injected, deduplicated per session, via the `UserPromptSubmit` hook. Asking about "payment retries" pulls the retry notes; a CSS question pulls nothing.
@@ -461,6 +484,27 @@ Repeated scans are incremental: normalized session metadata (never transcript or
 The report also carries a **usage scorecard**: each session is classified by tool mix into a work type (`conversation`, `research`, `quick-fix`, `implementation`, `debugging`, or an honest `mixed`), matched against the weight class of the model that ran it, and scored 0–100 from token generation per turn, failure hygiene, cache efficiency, and search discipline. Sessions where a heavyweight model did featherweight work are flagged `overkill` — the report calls the matchup ("a gun at a fist fight") and lists them as delegation candidates for `agentify delegate quick|research`. The verdicts are labeled heuristics for orientation and entertainment: an overkill flag is a candidate, never proof a cheaper model would have succeeded. In the HTML report the per-session table is filterable by provider, work type, and matchup using CSS-only controls, so the page still contains no script tag at all.
 
 The report contains headline totals (sessions, active time, token dimensions with cache split, tool calls), models observed, per-session rows with work type, matchup, score, and turns, structured file activity (observed reads only — opaque shell calls are counted, never mined for paths), and recommendation cards. Every recommendation states what was observed, why the alternative is better for that pattern, the exact command to run, its confidence, a verification step, and a caveat; rules that did not fire are listed with the reason. Local stores carry no billed cost, so the HTML labels cost as an **expected API-equivalent list-price estimate**, never spend: an auditable table shows the exact model, token type, tokens used, versioned USD rate per million, and expected subtotal, alongside pricing coverage and assumptions. Models or dates without an exact rate stay unpriced. The HTML output is self-contained, Agentify-themed, and ends with a privacy receipt of exactly what was read.
+
+## Session dashboard: agentify sessions
+
+**Why:** your Claude Code and Codex session history is already on disk, and Agentify already knows what happened in each session (edits, failed commands, notes, decisions, summary). `agentify sessions` lists resumable sessions next to that context and gives you the exact command to continue one. "Continue" always launches **your own unmodified `claude`/`codex` binary** with your own subscription — Agentify never proxies the model, so this stays inside Anthropic's carve-out for the native CLI.
+
+**How:** `agentify sessions` reuses `migrate`'s discovery of local Claude/Codex sessions and joins each to this repo's `.agentify/context` store by the 8-character session-id prefix. By default it scopes to the current git repository; `--all` lists every project. Sessions whose transcript changed in the last 5 minutes are flagged "possibly open" (Anthropic warns that resuming one session in two places corrupts the transcript — prefer **fork** there).
+
+```bash
+agentify sessions                       # TTY: interactive picker; otherwise a plain table
+agentify sessions --all                 # every project, not just this repo
+agentify sessions --json                # machine-readable list
+agentify sessions --print <id>          # print `cd '<cwd>' && claude --resume <id>`
+agentify sessions --print <id> --fork   # fork template instead (claude --fork-session / codex fork)
+agentify sessions --html                # write a static HTML page and open it
+agentify sessions --html page.html --no-open   # write without launching a browser
+agentify sessions --serve               # token-gated localhost dashboard with one-click continue
+```
+
+In a TTY the picker binds Enter to resume, `f` to fork, `p` to print the command, and `d` to hand off to Claude Desktop, with a this-repo/all scope toggle. The `--html` page is self-contained and script-free with a strict CSP. `--serve` starts a loopback server (bound to `127.0.0.1`, random per-launch token) whose only write action launches your own binary in a terminal or Claude Desktop; the session cwd always comes from the server's own enumeration, never from the request.
+
+Resume commands use documented CLI surfaces (`claude --resume`, `codex resume`, `codex fork`). Per-provider template overrides via the `sessions.resume.<provider>` config key are not yet wired, because the command dispatches before config load.
 
 ## Model routing
 
@@ -727,6 +771,18 @@ The server exposes eight tools, all backed by the same store and index the hooks
 
 Any other agent can still use the plain CLI with `--json` output: `agentify ctx load`, `agentify ctx note`, `agentify query ...`, `agentify risk`. Add equivalent guidance to that agent's instruction file and, if it supports lifecycle hooks, wire `agentify ctx track --hook` the same way.
 
+A harness with no lifecycle hooks and no ACP adapter can still feed events in with `agentify ctx push`: a generic NDJSON ingest, one event per line on stdin (or `--file <path>`). Accepted types are `edit`, `cmd`, and `session_end`, each keyed by `session_id`; lines route through the same path the hooks use, so command redaction, clipping, and session-id derivation apply identically.
+
+```bash
+# Pipe events from another harness (tag them so they're distinguishable)
+my-harness --emit-events | agentify ctx push --source my-harness
+# {"type":"cmd","session_id":"abc123","command":"npm test","exit_code":1}
+# {"type":"edit","session_id":"abc123","file":"src/pay/retry.ts"}
+# {"type":"session_end","session_id":"abc123"}
+```
+
+Each line is validated at the ingest boundary: a line with an unknown type, bad JSON, a missing required field, or over 64 KiB is counted as rejected (with its line number) without sinking the rest of the batch, and events that exactly duplicate an earlier line in the same push are skipped. `ctx push` honors `agentify ctx pause`, and `--json` reports `pushed`, `rejected`, and per-line rejection reasons.
+
 ## Full-agent sessions: ACP proxy
 
 MCP gives an existing agent Agentify tools. [ACP](https://agentclientprotocol.com/) carries the whole agent session between an ACP-capable client and a downstream agent. Configure the client to launch Agentify from the repository root:
@@ -839,7 +895,7 @@ agentify migrate /path/to/project
 # Preview the selection without writing anything.
 agentify migrate /path/to/project --dry-run
 
-# Copy and open the selected threads in Claude Desktop's Code tab (macOS).
+# Copy and open the selected threads in Claude Desktop's Code tab.
 agentify migrate /path/to/project --open
 
 # From inside a project, use the current folder.
@@ -900,9 +956,10 @@ not transferred. Raw transcripts retain whatever content they originally
 contained. Non-text records remain in the archive rather than being recreated as
 native images/tools. Long histories still have the destination model's context
 limits. The default target is **Claude Desktop's Code tab**, backed by local Claude
-Code conversations. Use `--open` on macOS to send the selected threads to the
-installed app using its session-resume links. Opening requires Claude Desktop
-and its default `~/.claude` storage; it does not send a model prompt. An open
+Code conversations. Use `--open` to send the selected threads to the installed
+app via `claude --desktop --resume` (Claude Code 2.1.285+; on older macOS builds
+it falls back to Claude Desktop's local resume link). Opening requires Claude
+Desktop and its default `~/.claude` storage; it does not send a model prompt. An open
 request is not confirmation that the app displayed the conversation. Without
 `--open`, use the app's `/resume` picker as described below. `--dry-run --open`
 does not launch the app. Use `--to claude` for CLI-only instructions, or

@@ -49,7 +49,7 @@
 
       <div class="gsteps">
         <div class="gstep"><span class="n">01 · Preview</span><h3>Dry-run first</h3><p>Lists the sessions that would move, without writing anything or opening the app. Quote the path if it has spaces.</p><div class="install"><span id="g1">agentify migrate "/path/to/project" --dry-run</span><button class="copy" type="button" data-copy="g1">Copy</button></div></div>
-        <div class="gstep"><span class="n">02 · Copy</span><h3>Copy and open in Claude Desktop</h3><p>Uses the same selection as the preview. On macOS, <code>--open</code> opens each thread; look for titles starting with <code>[codex]</code> in Claude → Code.</p><div class="install"><span id="g2">agentify migrate "/path/to/project" --open</span><button class="copy" type="button" data-copy="g2">Copy</button></div></div>
+        <div class="gstep"><span class="n">02 · Copy</span><h3>Copy and open in Claude Desktop</h3><p>Uses the same selection as the preview. <code>--open</code> opens each thread; look for titles starting with <code>[codex]</code> in Claude → Code.</p><div class="install"><span id="g2">agentify migrate "/path/to/project" --open</span><button class="copy" type="button" data-copy="g2">Copy</button></div></div>
         <div class="gstep"><span class="n">03 · Continue</span><h3>Pick up where you left off</h3><p>Open the imported thread and send your next prompt. Without <code>--open</code>, choose the project under Code → Local, type <code>/resume</code> and pick the title. Already inside the project? <code>agentify migrate . --open</code> works too.</p></div>
 
         <div class="callout"><b>You don't need the old tool.</b> Migration reads saved files, so a missing Codex CLI or an expired subscription is fine. Credentials and subscriptions are never transferred, and your original sessions stay as they were.</div>
@@ -61,7 +61,7 @@
           <div class="card"><span class="eyebrow">Needed</span><h3>Node.js 20+ and Git</h3><p>For the Agentify installer. You don't need <code>agentify install</code> in the project to migrate.</p></div>
           <div class="card"><span class="eyebrow">Needed</span><h3>Claude Desktop</h3><p>Signed in with Claude Code access (Pro, Max, Team or Enterprise). Open the Code tab and choose Local.</p></div>
           <div class="card"><span class="eyebrow">Needed</span><h3>Saved Codex sessions</h3><p>Usually in <code>~/.codex/sessions</code>. Cloud-only conversations must be saved locally first.</p></div>
-          <div class="card"><span class="eyebrow">macOS only</span><h3>For <code>--open</code></h3><p>Uses <code>/Applications/Claude.app</code>. Elsewhere, skip <code>--open</code> and use <code>/resume</code>.</p></div>
+          <div class="card"><span class="eyebrow">Recommended</span><h3>For <code>--open</code></h3><p>Claude Code 2.1.285+ for <code>claude --desktop --resume</code>. Older macOS builds fall back to <code>/Applications/Claude.app</code>; otherwise skip <code>--open</code> and use <code>/resume</code>.</p></div>
         </div>
 
         <div class="prose">
