@@ -63,7 +63,7 @@ agentify status             # what is wired
 
 ```bash
 # npm global, pinned to a tag or branch
-npm install -g "git+https://github.com/ixigo/agentify.git#v0.5.1"
+npm install -g "git+https://github.com/ixigo/agentify.git#v0.6.0"
 
 # pnpm global
 pnpm add -g "git+https://github.com/ixigo/agentify.git"
