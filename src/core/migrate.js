@@ -70,7 +70,10 @@ async function sessionMetadata(file, provider) {
       ? (record.type === "event_msg" && record.payload?.type === "user_message" ? record.payload.message
         : record.type === "response_item" && record.payload?.role === "user" ? textContent(record.payload.content) : null)
       : (record.type === "user" ? textContent(record.message?.content) : null);
-    if (!preview && typeof prompt === "string") preview = prompt.replace(/\s+/g, " ").slice(0, 100);
+    // Claude Code wraps slash-command output and reminders in tags; they are not the user's prompt.
+    if (!preview && typeof prompt === "string" && !/^\s*<(local-command|command-|system-reminder)/.test(prompt)) {
+      preview = prompt.replace(/\s+/g, " ").slice(0, 100);
+    }
   });
   return { ...file, cwd, title: title || preview, id: String(id || path.basename(file.path, ".jsonl")), ...coverage };
 }

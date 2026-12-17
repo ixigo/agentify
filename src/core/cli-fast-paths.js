@@ -37,8 +37,9 @@ export async function printHelp() {
     `    ${c("install")}         ${d("Detect providers, register the MCP server, wire guidance + hooks, build the index, show a first-run win (alias: init)")}`,
     `    ${c("uninstall")}       ${d("Remove the Agentify agent integration")}`,
     `    ${c("status")}          ${d("Show integration and context-tracking status")}`,
-    `    ${c("ctx")}             ${d("Context tracking: load, match, explain, precheck, note, decision(s), summarize, share, track, status, handoff, pause, resume, clear, capture-report")}`,
+    `    ${c("ctx")}             ${d("Context tracking: load, history, match, explain, precheck, note, decision(s), summarize, share, track, push, status, handoff, pause, resume, clear, capture-report")}`,
     `    ${c("migrate")}         ${d("Copy a folder's saved sessions to Claude: migrate [folder] [--open]")}`,
+    `    ${c("sessions")}        ${d("List resumable Claude/Codex sessions with their resume command (--all, --json, --print, --html, --serve)")}`,
     `    ${c("delegate")}        ${d("Shell a task out to the right model: auto, quick, implement, heavy, review, research")}`,
     `    ${c("run")}             ${d("Run a command and print compacted output, saving the full log when elided: run [--compact|--raw] -- <cmd>")}`,
     `    ${c("route")}           ${d("Explain the routing decision for a task without running it: explain")}`,
@@ -101,6 +102,7 @@ export async function printHelp() {
     `    ${d("$")} agentify install --provider all`,
     `    ${d("$")} agentify status`,
     `    ${d("$")} agentify ctx load`,
+    `    ${d("$")} agentify ctx history`,
     `    ${d("$")} agentify ctx note "payments retry logic lives in src/pay/retry.ts"`,
     `    ${d("$")} agentify ctx handoff "wrapping up checkout refactor"`,
     `    ${d("$")} agentify delegate quick "rename getUser to fetchUser in src/api.ts" --write`,
@@ -142,6 +144,11 @@ export async function handleFastPath(args) {
     if (parseArgs(args)._[0] === "migrate") {
       const { MIGRATE_HELP } = await import("./cli-migrate.js");
       process.stdout.write(MIGRATE_HELP);
+      return true;
+    }
+    if (parseArgs(args)._[0] === "sessions") {
+      const { SESSIONS_HELP } = await import("./cli-sessions.js");
+      process.stdout.write(SESSIONS_HELP);
       return true;
     }
     await printHelp();

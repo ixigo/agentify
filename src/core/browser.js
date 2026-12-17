@@ -3,8 +3,10 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export function browserOpenCommand(targetPath, platform = process.platform) {
-  const targetUrl = pathToFileURL(path.resolve(targetPath)).href;
+export function browserOpenCommand(target, platform = process.platform) {
+  // Accept an http(s) URL (the loopback dashboard) as-is; treat anything else
+  // as a filesystem path to open through a file:// URL.
+  const targetUrl = /^https?:\/\//i.test(target) ? target : pathToFileURL(path.resolve(target)).href;
   if (platform === "darwin") {
     return { command: "open", args: [targetUrl] };
   }

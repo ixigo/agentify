@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Install · Agentify</title>
+  <meta name="description" content="Install the Agentify CLI in under two minutes: one-line install, per-manager tabs, prerequisites, verify, upgrade, uninstall and troubleshooting.">
+  <meta property="og:title" content="Install · Agentify">
+  <meta property="og:description" content="One line installs the Agentify CLI. Prerequisites, verify, upgrade, uninstall and the first-run flow, all in one place.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="bento.css">
+</head>
+<body data-root="../" data-page="guides">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav gut" id="nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><span class="logo" aria-hidden="true"></span>Agentify</a>
+    <nav class="links" aria-label="Main">
+      <a href="usage.html" data-page="how">How it works</a>
+      <a href="proof.html" data-page="proof">Proof</a>
+      <a href="migrate.html" data-page="guides">Guides</a>
+      <a href="reference.html" data-page="reference">Reference</a>
+      <a href="https://github.com/ixigo/agentify">GitHub</a>
+    </nav>
+    <div class="spacer"></div>
+    <button class="kbtn" type="button" id="openPal" aria-label="Search (Ctrl K)"><span>Search</span><kbd id="kbdHint">Ctrl K</kbd></button>
+    <a class="cta" href="install.html">Install</a>
+    <button class="menu" type="button" id="menuBtn" aria-expanded="false">Menu</button>
+  </div>
+</header>
+
+<main class="view gut" id="main">
+  <div class="wrap">
+    <div class="phead">
+      <span class="crumb"><a href="../index.html">Home</a> / Install</span>
+      <h1>Install Agentify in two minutes.</h1>
+      <p>One line gets the CLI. It checks your toolchain, installs the latest release, and prints what to do next. No npm-registry release required, no account, no server.</p>
+    </div>
+
+    <!-- One-liner -->
+    <section class="sec" id="oneline" style="padding-top:1.5rem">
+      <div class="sec-head"><span class="eyebrow">The fast path</span><h2>Run this</h2><p>Pipes the installer from GitHub. It verifies Node ≥ 22, Git and npm before touching anything.</p></div>
+      <div class="install"><span id="c-main">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash</span><button class="copy" type="button" data-copy="c-main">Copy</button></div>
+      <p class="crumb" style="margin-top:0.2rem">Cautious about piping to a shell? Read it first: <a href="https://raw.githubusercontent.com/ixigo/agentify/main/install.sh">install.sh</a>. It honours <code>NO_COLOR</code> and stays plain when output is not a terminal.</p>
+    </section>
+
+    <!-- Prerequisites -->
+    <section class="sec" id="prereq">
+      <div class="sec-head"><span class="eyebrow">Before you start</span><h2>Prerequisites</h2><p>The installer checks these and stops with an actionable message if one is missing.</p></div>
+      <div class="cards">
+        <div class="card"><span class="eyebrow">Required</span><h3>Node.js ≥ 22</h3><p>The CLI is ESM and runs on Node 22 or newer. Grab it from <a href="https://nodejs.org">nodejs.org</a> or your version manager.</p></div>
+        <div class="card"><span class="eyebrow">Required</span><h3>Git</h3><p>Used to detect your repo and to resolve the latest release tag during install.</p></div>
+        <div class="card"><span class="eyebrow">Required</span><h3>npm</h3><p>Ships with Node and performs the global install. pnpm works too (see the tabs below).</p></div>
+        <div class="card"><span class="eyebrow">Optional</span><h3>Claude Code or Codex</h3><p>Gets you automatic lifecycle hooks. Any other agent can call the CLI or connect over MCP.</p></div>
+      </div>
+    </section>
+
+    <!-- Install methods (tabs) -->
+    <section class="sec" id="methods">
+      <div class="sec-head"><span class="eyebrow">Pick your tool</span><h2>Other ways to install</h2><p>Same CLI, your package manager. Each tab is a real tab — click, or focus one and use the arrow keys.</p></div>
+      <div class="seg" role="tablist" aria-label="Install method" data-tabs>
+        <button role="tab" id="tab-curl" aria-controls="p-curl" aria-selected="true" tabindex="0">curl</button>
+        <button role="tab" id="tab-npm" aria-controls="p-npm" aria-selected="false" tabindex="-1">npm</button>
+        <button role="tab" id="tab-pnpm" aria-controls="p-pnpm" aria-selected="false" tabindex="-1">pnpm</button>
+        <button role="tab" id="tab-src" aria-controls="p-src" aria-selected="false" tabindex="-1">from source</button>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="p-curl" aria-labelledby="tab-curl" tabindex="0">
+        <div class="install"><span id="c-curl">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash</span><button class="copy" type="button" data-copy="c-curl">Copy</button></div>
+        <p>Installs the highest <code>vX.Y.Z</code> release tag. Pin one with <code>AGENTIFY_REF</code>, or install from a fork with <code>AGENTIFY_REPO=owner/repo</code>.</p>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="p-npm" aria-labelledby="tab-npm" tabindex="0" hidden>
+        <div class="install"><span id="c-npm">npm install -g "git+https://github.com/ixigo/agentify.git#v0.5.1"</span><button class="copy" type="button" data-copy="c-npm">Copy</button></div>
+        <p>Global install straight from GitHub, pinned to a tag or branch. Drop the <code>#ref</code> for the default branch.</p>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="p-pnpm" aria-labelledby="tab-pnpm" tabindex="0" hidden>
+        <div class="install"><span id="c-pnpm">pnpm add -g "git+https://github.com/ixigo/agentify.git"</span><button class="copy" type="button" data-copy="c-pnpm">Copy</button></div>
+        <p>If you already run pnpm globally. The one-line installer uses npm; this is the manual equivalent.</p>
+      </div>
+      <div class="tabpanel" role="tabpanel" id="p-src" aria-labelledby="tab-src" tabindex="0" hidden>
+        <div class="install"><span id="c-src">git clone https://github.com/ixigo/agentify.git &amp;&amp; cd agentify &amp;&amp; pnpm install &amp;&amp; pnpm link --global</span><button class="copy" type="button" data-copy="c-src">Copy</button></div>
+        <p>For hacking on Agentify itself. <code>pnpm link --global</code> puts your working copy on <code>PATH</code> as <code>agentify</code>.</p>
+      </div>
+    </section>
+
+    <!-- What the installer prints -->
+    <section class="sec" id="output">
+      <div class="sec-head"><span class="eyebrow">What you'll see</span><h2>The installer talks back</h2><p>Each step is checked and reported. Illustrative output:</p></div>
+      <div class="mini">
+        <span class="ln"><span class="k">Agentify installer</span> <span class="d">(ixigo/agentify)</span></span>
+        <span class="ln"> </span>
+        <span class="ln"><span class="g">✔</span> Node v22.9.0, git 2.46.0</span>
+        <span class="ln">Latest release is <span class="b">v0.5.1</span>.</span>
+        <span class="ln"><span class="d">Installing agentify from git+…#v0.5.1 …</span></span>
+        <span class="ln"><span class="g">✔</span> Installed agentify 0.5.1</span>
+        <span class="ln"> </span>
+        <span class="ln"><span class="b">Next steps</span></span>
+        <span class="ln"><span class="d">  cd /path/to/your/repo</span></span>
+        <span class="ln">  agentify install                  <span class="d"># wire up Claude Code / Codex</span></span>
+        <span class="ln">  agentify doctor                   <span class="d"># check toolchain + providers</span></span>
+        <span class="ln">  agentify sessions                 <span class="d"># browse past sessions (TUI)</span></span>
+      </div>
+      <p class="crumb" style="margin-top:0.2rem">If the global install hits a permissions error, the installer tells you how to set a user-writable npm prefix — no <code>sudo</code> needed.</p>
+    </section>
+
+    <!-- Step cards -->
+    <section class="sec" id="flow">
+      <div class="sec-head"><span class="eyebrow">First run</span><h2>Install → Initialize → Verify → Use</h2></div>
+      <div class="steps">
+        <div class="step"><span class="n">01 · Install</span><h3>Get the CLI</h3><div class="install"><span id="c-s1">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash</span><button class="copy" type="button" data-copy="c-s1">Copy</button></div><p>Toolchain checked, latest release installed.</p></div>
+        <div class="step"><span class="n">02 · Initialize</span><h3>Wire it into a repo</h3><div class="install"><span id="c-s2">cd your-repo &amp;&amp; agentify install</span><button class="copy" type="button" data-copy="c-s2">Copy</button></div><p>Adds guidance, hooks and a local <code>.agentify/</code> store. MCP for Claude Code / Codex is opt-in with <code>--mcp</code>.</p></div>
+        <div class="step"><span class="n">03 · Verify</span><h3>Confirm it's wired</h3><div class="install"><span id="c-s3">agentify status &amp;&amp; agentify doctor</span><button class="copy" type="button" data-copy="c-s3">Copy</button></div><p><code>status</code> shows what's wired; <code>doctor</code> checks Node, Git and provider readiness.</p></div>
+        <div class="step"><span class="n">04 · Use</span><h3>First commands</h3><div class="install"><span id="c-s4">agentify ctx load</span><button class="copy" type="button" data-copy="c-s4">Copy</button></div><p>See the context it kept. Then browse your work with <code>agentify sessions</code> and <code>agentify ctx history</code> — both opt-in and local-only. <code>sessions</code> opens an interactive TUI picker; <code>--html</code> writes a report, and <code>--serve</code> runs a local dashboard bound to <code>127.0.0.1</code> with a per-launch token.</p></div>
+      </div>
+    </section>
+
+    <!-- Manage: verify / upgrade / uninstall -->
+    <section class="sec" id="manage">
+      <div class="sec-head"><span class="eyebrow">Keep it tidy</span><h2>Verify, upgrade, uninstall</h2></div>
+      <div class="tw stack"><table>
+        <thead><tr><th>Task</th><th>Command</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Verify</th><td data-label="Command"><code>agentify --version</code></td><td data-label="Notes">Shows the installed release; <code>agentify doctor</code> checks the rest.</td></tr>
+          <tr><th scope="row">Upgrade</th><td data-label="Command"><code>agentify version --check</code></td><td data-label="Notes">Compare against the latest release, then re-run the one-liner to update.</td></tr>
+          <tr><th scope="row">Remove from a repo</th><td data-label="Command"><code>agentify uninstall</code></td><td data-label="Notes">Removes only Agentify's managed blocks and hooks. Your files stay.</td></tr>
+          <tr><th scope="row">Remove the CLI</th><td data-label="Command"><code>npm uninstall -g agentify</code></td><td data-label="Notes">Uninstalls the global binary itself.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- Troubleshooting -->
+    <section class="sec" id="trouble">
+      <div class="sec-head"><span class="eyebrow">If something's off</span><h2>Troubleshooting</h2></div>
+      <div class="cards">
+        <div class="card"><span class="eyebrow">PATH</span><h3><code>agentify: command not found</code></h3><p>Your npm global bin isn't on <code>PATH</code>. Add the directory from <code>npm bin -g</code>, or set a user prefix: <code>npm config set prefix ~/.local &amp;&amp; export PATH="$HOME/.local/bin:$PATH"</code>, then re-run.</p></div>
+        <div class="card"><span class="eyebrow">Permissions</span><h3><code>EACCES</code> on global install</h3><p>Use the user-prefix fix above rather than <code>sudo</code>. The installer suggests it automatically when the global install fails.</p></div>
+        <div class="card"><span class="eyebrow">Node</span><h3>Node too old</h3><p>The installer stops below Node 22. Install a current Node (or <code>nvm install 22</code>) and run again.</p></div>
+        <div class="card"><span class="eyebrow">Billing</span><h3>Use a subscription, not API keys</h3><p>Routing and reviews start extra model runs. On a plan they draw on usage you already pay for; on API keys every one is billed. Unset <code>ANTHROPIC_API_KEY</code> / <code>OPENAI_API_KEY</code> in your shell.</p></div>
+      </div>
+      <div class="next">
+        <span><a href="usage.html">← How it works</a></span>
+        <span><a href="reference.html">Every command →</a></span>
+      </div>
+    </section>
+
+    <section class="end">
+      <span class="eyebrow">Two minutes</span>
+      <h2>Install once. Then forget about it.</h2>
+      <div class="install"><span id="c-end">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash</span><button class="copy" type="button" data-copy="c-end">Copy</button></div>
+      <p>For Claude Code and Codex on a subscription plan · local JSONL, no server · MIT</p>
+    </section>
+    <footer><span>Agentify · <a href="https://github.com/ixigo/agentify">github.com/ixigo/agentify</a> · MIT</span><span>Node ≥ 22 · Git · npm</span></footer>
+  </div>
+</main>
+
+<div class="pal-back" id="palBack" hidden>
+  <div class="pal" role="dialog" aria-modal="true" aria-label="Search">
+    <input id="palIn" type="text" placeholder="Jump to a page, section or command…" autocomplete="off" aria-controls="palList">
+    <ul id="palList" role="listbox"></ul>
+    <div class="foot"><span>↑↓ move</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<script src="bento.js"></script>
+</body>
+</html>

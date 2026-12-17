@@ -402,6 +402,8 @@ a.card:hover { border-color: var(--blue); text-decoration: none; }
 .seg a, .seg button { border: 0; background: transparent; color: var(--muted); font: 500 0.88rem var(--display); padding: 0.4rem 0.8rem; border-radius: 9px; cursor: pointer; }
 .seg a:hover { text-decoration: none; color: var(--ink); }
 .seg [aria-current="page"], .seg [aria-selected="true"] { background: var(--ink); color: var(--bg); }
+.tabpanel { margin-top: 0.9rem; }
+.tabpanel .install { margin-top: 0; }
 
 /* filter chips (reference, skill catalog) */
 .chips { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 0.8rem; }

@@ -20,11 +20,16 @@ REPO="${AGENTIFY_REPO:-ixigo/agentify}"
 REF="${AGENTIFY_REF:-}"
 REPO_URL="https://github.com/${REPO}.git"
 
-BOLD=$(printf '\033[1m')
-DIM=$(printf '\033[2m')
-GREEN=$(printf '\033[32m')
-RED=$(printf '\033[31m')
-RESET=$(printf '\033[0m')
+# Colour only when writing to a terminal and NO_COLOR is unset (https://no-color.org).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  BOLD=$(printf '\033[1m')
+  DIM=$(printf '\033[2m')
+  GREEN=$(printf '\033[32m')
+  RED=$(printf '\033[31m')
+  RESET=$(printf '\033[0m')
+else
+  BOLD=""; DIM=""; GREEN=""; RED=""; RESET=""
+fi
 
 info()  { printf "%s\n" "$1"; }
 ok()    { printf "${GREEN}✔${RESET} %s\n" "$1"; }
@@ -101,4 +106,6 @@ info "  agentify install                  ${DIM}# wire up Claude Code (CLAUDE.md
 info "  agentify install --provider codex ${DIM}# or Codex (AGENTS.md guidance)${RESET}"
 info "  agentify install --provider all   ${DIM}# or both${RESET}"
 info "  agentify scan                     ${DIM}# optional: structural index for query/risk${RESET}"
-info "  agentify status                   ${DIM}# verify${RESET}"
+info "  agentify status                   ${DIM}# verify what is wired${RESET}"
+info "  agentify doctor                   ${DIM}# check toolchain and provider readiness${RESET}"
+info "  agentify sessions                 ${DIM}# browse past sessions (TUI; --serve for a local dashboard)${RESET}"

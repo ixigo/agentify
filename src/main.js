@@ -554,6 +554,12 @@ export async function runCli(argv, _runtime = {}) {
     return;
   }
 
+  if (command === "sessions") {
+    const { runSessionsCommand } = await import("./core/cli-sessions.js");
+    await runSessionsCommand(args, _runtime);
+    return;
+  }
+
   if (args.version) {
     process.stdout.write(`agentify v${resolveVersionString()}\n`);
     return;

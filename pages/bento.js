@@ -46,6 +46,7 @@
 
   var PAGES = [
     { kind: "Page", label: "Home", url: "index.html" },
+    { kind: "Page", label: "Install", url: "pages/install.html" },
     { kind: "Page", label: "How it works", url: "pages/usage.html" },
     { kind: "Page", label: "Proof", url: "pages/proof.html" },
     { kind: "Page", label: "Reference: every command", url: "pages/reference.html" },
@@ -93,6 +94,32 @@
     }
     try { navigator.clipboard.writeText(text).then(function () { btn.textContent = "Copied"; }, sel); } catch (x) { sel(); }
     setTimeout(function () { btn.textContent = "Copy"; }, 1600);
+  });
+
+  // tabs (install page: per-manager / per-OS). ARIA tablist, arrow-key navigable.
+  document.querySelectorAll("[data-tabs]").forEach(function (group) {
+    var tabs = [].slice.call(group.querySelectorAll('[role="tab"]'));
+    function activate(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute("aria-selected", on ? "true" : "false");
+        t.tabIndex = on ? 0 : -1;
+        var panel = document.getElementById(t.getAttribute("aria-controls"));
+        if (panel) panel.hidden = !on;
+      });
+      if (focus) tab.focus();
+    }
+    group.addEventListener("click", function (e) {
+      var t = e.target.closest('[role="tab"]'); if (t) activate(t);
+    });
+    group.addEventListener("keydown", function (e) {
+      var i = tabs.indexOf(document.activeElement); if (i < 0) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        activate(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true);
+      } else if (e.key === "Home") { e.preventDefault(); activate(tabs[0], true); }
+      else if (e.key === "End") { e.preventDefault(); activate(tabs[tabs.length - 1], true); }
+    });
   });
 
   // tile glow follows the pointer

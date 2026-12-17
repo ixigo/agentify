@@ -23,6 +23,16 @@ test("browserOpenCommand uses platform-native launchers without a shell", () => 
   });
 });
 
+test("browserOpenCommand passes an http(s) URL through unchanged", () => {
+  const url = "http://127.0.0.1:52123/?t=abc";
+  assert.deepEqual(browserOpenCommand(url, "darwin"), { command: "open", args: [url] });
+  assert.deepEqual(browserOpenCommand(url, "linux"), { command: "xdg-open", args: [url] });
+  assert.deepEqual(browserOpenCommand("https://localhost:443/x", "win32"), {
+    command: "rundll32.exe",
+    args: ["url.dll,FileProtocolHandler", "https://localhost:443/x"],
+  });
+});
+
 test("openInBrowser waits for the launcher and returns its invocation", async () => {
   let call;
   const execFileImpl = (command, args, options, callback) => {

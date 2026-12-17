@@ -24,9 +24,11 @@ import {
   normalizeInjectionMode,
   pauseContext,
   precheckCommand,
+  pushEvents,
   readCaptureComparison,
   recordContextDigestInjection,
   readHookPayload,
+  readStdinText,
   renderContextDigest,
   renderMatchDigest,
   renderPrecheckWarning,
@@ -36,6 +38,7 @@ import {
   trackEvent,
   writeHandoff,
 } from "./ctx.js";
+import { runCtxHistory } from "./ctx-history.js";
 import { compareCaptureSources } from "./acp/capture.js";
 import { evaluateGuard, resetGuardState } from "./reread-guard.js";
 import { writePrecompactHandoff, readPrecompactHandoff } from "./precompact.js";
@@ -433,6 +436,32 @@ export async function runCtxCommand(root, config, args, subcommand) {
       return;
     }
 
+    case "push": {
+      // Generic NDJSON ingest for harnesses without hooks or the ACP proxy:
+      // read events from --file or stdin, one JSON object per line.
+      const input = typeof args.file === "string"
+        ? await fs.readFile(args.file, "utf8")
+        : await readStdinText();
+      const result = await pushEvents(root, input, { source: args.source });
+      if (config.json) {
+        console.log(JSON.stringify({ command: "ctx push", ...result }, null, 2));
+        return;
+      }
+      if (result.paused) {
+        log("Context tracking is paused; nothing pushed. Resume with `agentify ctx resume`.");
+        return;
+      }
+      const reasons = result.rejections.slice(0, 3).map((r) => `line ${r.line}: ${r.reason}`);
+      success(`pushed ${result.pushed}, rejected ${result.rejected}`);
+      for (const reason of reasons) {
+        log(dim(reason));
+      }
+      if (result.rejections.length > reasons.length) {
+        log(dim(`… and ${result.rejections.length - reasons.length} more`));
+      }
+      return;
+    }
+
     case "match": {
       if (isHookMode) {
         await runCtxHook("match", root);
@@ -727,6 +756,11 @@ export async function runCtxCommand(root, config, args, subcommand) {
       return;
     }
 
+    case "history": {
+      await runCtxHistory(root, config, args);
+      return;
+    }
+
     case "capture-report": {
       // Fidelity comparison (#337): contrast what the ACP proxy captured against
       // what the hooks captured for the same session(s). Reads events.jsonl
@@ -757,6 +791,6 @@ export async function runCtxCommand(root, config, args, subcommand) {
     }
 
     default:
-      throw new Error("ctx requires a subcommand: track, note, decision, decisions, load, match, explain, precheck, guard, precompact, status, summarize, share, handoff, pause, resume, clear, or capture-report");
+      throw new Error("ctx requires a subcommand: track, push, note, decision, decisions, load, history, match, explain, precheck, guard, precompact, status, summarize, share, handoff, pause, resume, clear, or capture-report");
   }
 }

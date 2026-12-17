@@ -588,6 +588,133 @@ export async function recordCapturedEvent(root, payload, options = {}) {
   return event;
 }
 
+// Generic NDJSON ingest (`agentify ctx push`): lets an unsupported harness feed
+// events in without a hook or the ACP proxy. Each line is validated at this
+// trust boundary, reshaped into a synthetic hook payload, and routed through the
+// SAME event-shaping path the hooks use (buildEventsFromHookPayload), so
+// redaction, command clipping, 8-char sid derivation and signatures apply
+// identically — there is no second storage format.
+const MAX_PUSH_LINE_BYTES = 64 * 1024;
+const PUSH_EVENT_TYPES = new Set(["edit", "cmd", "session_end"]);
+
+// A free-form source name ("codex", "my-harness") reduced to a short slug so the
+// `src` tag can never carry control characters or balloon the event line.
+function sanitizePushSource(value) {
+  const text = String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^[-.]+|[-.]+$/g, "");
+  return text ? text.slice(0, 32) : "push";
+}
+
+// Validate one parsed push object and reshape it into a hook payload. Returns
+// `{ payload }` on success or `{ error }` with a human reason — never throws, so
+// one bad line can't sink the batch.
+function pushObjectToHookPayload(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return { error: "not a JSON object" };
+  }
+  if (!PUSH_EVENT_TYPES.has(obj.type)) {
+    return { error: `unknown type ${JSON.stringify(obj.type)}` };
+  }
+  if (typeof obj.session_id !== "string" || !obj.session_id.trim()) {
+    return { error: "missing session_id" };
+  }
+  if (obj.ts !== undefined && (typeof obj.ts !== "string" || Number.isNaN(Date.parse(obj.ts)))) {
+    return { error: "invalid ts" };
+  }
+  if (obj.type === "edit") {
+    if (typeof obj.file !== "string" || !obj.file.trim()) {
+      return { error: "edit requires file" };
+    }
+    return { payload: { session_id: obj.session_id, hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: obj.file } } };
+  }
+  if (obj.type === "cmd") {
+    if (typeof obj.command !== "string" || !obj.command.trim()) {
+      return { error: "cmd requires command" };
+    }
+    const payload = { session_id: obj.session_id, hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: obj.command } };
+    if (typeof obj.exit_code === "number" && obj.exit_code !== 0) {
+      payload.tool_response = { exit_code: obj.exit_code };
+    }
+    return { payload };
+  }
+  // session_end
+  return { payload: { session_id: obj.session_id, hook_event_name: "SessionEnd", reason: typeof obj.reason === "string" ? obj.reason : "" } };
+}
+
+export async function pushEvents(root, input, options = {}) {
+  if (await isContextPaused(root, options.env || process.env)) {
+    return { pushed: 0, rejected: 0, rejections: [], events: [], paused: true };
+  }
+  const src = sanitizePushSource(options.source);
+  const paths = resolveContextPaths(root);
+  const rejections = [];
+  const events = [];
+  const seen = new Set();
+  const lines = String(input ?? "").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i];
+    if (!raw.trim()) {
+      continue;
+    }
+    const lineNumber = i + 1;
+    if (Buffer.byteLength(raw, "utf8") > MAX_PUSH_LINE_BYTES) {
+      rejections.push({ line: lineNumber, reason: `line exceeds ${MAX_PUSH_LINE_BYTES} bytes` });
+      continue;
+    }
+    let obj;
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      rejections.push({ line: lineNumber, reason: "invalid JSON" });
+      continue;
+    }
+    const shaped = pushObjectToHookPayload(obj);
+    if (shaped.error) {
+      rejections.push({ line: lineNumber, reason: shaped.error });
+      continue;
+    }
+    const built = buildEventsFromHookPayload(root, shaped.payload);
+    if (built.length === 0) {
+      rejections.push({ line: lineNumber, reason: "produced no event" });
+      continue;
+    }
+    // Push input is untrusted like ACP capture: never record paths outside the repo.
+    if (built.some((event) => event.type === "edit" && (event.path.split(/[/\\]/)[0] === ".." || path.isAbsolute(event.path)))) {
+      rejections.push({ line: lineNumber, reason: "edit path outside repo" });
+      continue;
+    }
+    for (const event of built) {
+      // Honor the caller's timestamp when given (so a replay stays idempotent);
+      // otherwise keep the shaping path's generated one.
+      if (typeof obj.ts === "string") {
+        event.ts = obj.ts;
+      }
+      event.src = src;
+      // Natural key = ts + sid + type + file/command. Dedupe is batch-local only
+      // (no whole-store scan): skip a line that exactly repeats an earlier one in
+      // this same push. shortcut: within-batch only; a replay that overlaps an
+      // older push can re-append — add a store scan if cross-batch idempotency is
+      // needed.
+      const key = `${event.ts}\u0000${event.sid}\u0000${event.type}\u0000${event.path || event.cmd || ""}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      events.push(event);
+    }
+  }
+  for (const event of events) {
+    await appendJsonLine(paths.eventsPath, event);
+  }
+  if (events.length > 0) {
+    await compactEventLogIfNeeded(paths.eventsPath);
+  }
+  return { pushed: events.length, rejected: rejections.length, rejections, events };
+}
+
 // Read the two event sources the fidelity comparison contrasts: events written
 // by the hooks (events.jsonl entries NOT tagged src:"acp") and events captured
 // by the proxy (the compare side-log, plus any src:"acp" events an `all`-mode
@@ -1092,6 +1219,51 @@ export async function loadContextSnapshot(root, options = {}) {
   return { events, notes, superseded, sessionSummaries, summary: summarizeEvents(events) };
 }
 
+// Normalize an events.jsonl record into a flat history item for `ctx history`.
+// `text` is the one-line summary shown in the list; `full` is what Enter prints
+// (for a command, the command itself).
+function normalizeEventItem(event) {
+  const type = String(event.type || "");
+  let text;
+  let full;
+  if (type === "cmd") {
+    full = event.cmd || "";
+    text = `${event.fail ? "\u2717 " : ""}${event.desc ? `${event.desc}: ` : ""}${event.cmd || ""}`;
+  } else if (type === "edit") {
+    text = event.path || "";
+    full = event.path || "";
+  } else if (type === "session_end") {
+    text = `session ended${event.reason ? `: ${event.reason}` : ""}`;
+    full = text;
+  } else {
+    text = JSON.stringify(event);
+    full = text;
+  }
+  return { ts: event.ts || "", sid: event.sid || "", kind: "event", type, text, full, fail: Boolean(event.fail), record: event };
+}
+
+function normalizeNoteItem(note) {
+  const type = note.type === "decision" ? "decision" : "note";
+  return { ts: note.ts || "", sid: note.sid || "", kind: "note", type, text: note.note || "", full: note.note || "", fail: false, record: note };
+}
+
+// Flat, newest-first history over the whole ctx store: events (cmd/edit/
+// session_end), live notes and decisions. Backs `agentify ctx history`. Reuses
+// the same readers as loadContextSnapshot so superseded notes are dropped.
+export async function readHistoryItems(root) {
+  const paths = resolveContextPaths(root);
+  const notesTarget = await resolveNotesTarget(root);
+  await migrateLocalNotesIfNeeded(root, notesTarget);
+  const events = await readJsonLines(paths.eventsPath);
+  const { live } = partitionSuperseded(withNoteIdentity(await readJsonLines(notesTarget.notesPath)), false);
+  const items = [
+    ...events.map(normalizeEventItem),
+    ...live.map(normalizeNoteItem),
+  ];
+  items.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+  return items;
+}
+
 export function renderContextDigest(snapshot) {
   const { summary, notes } = snapshot;
   const sessionSummaries = snapshot.sessionSummaries || [];
@@ -1270,6 +1442,16 @@ export async function readHookPayload(stream = process.stdin) {
   } catch {
     return null;
   }
+}
+
+// Raw stdin text (NDJSON for `ctx push`) — unlike readHookPayload we keep every
+// line intact and do not JSON.parse the whole stream.
+export async function readStdinText(stream = process.stdin) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks.map((chunk) => Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))).toString("utf8");
 }
 
 export const INJECTION_MODES = ["relevant", "digest", "off"];
