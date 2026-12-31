@@ -132,6 +132,7 @@ No daemon, no database server, no per-command wrapping.
 | `agentify ctx load` | Digest of recent activity, notes, hot files |
 | `agentify ctx note "<text>"` | Record a note for future sessions |
 | `agentify ctx decision "<text>"` | Record a decision; query it later with `ctx decisions` |
+| `agentify web-test <url>` | Test a running web app: layout (`--web`, `--mobile`), forms, API failures; `crud-test` for create/read/update/delete. [Step-by-step guide](https://ixigo.github.io/agentify/pages/web-test.html) |
 | `agentify risk --since <ref>` | Blast radius + suggested regression tests |
 | `agentify test --since <ref> --run` | Run only the tests a change affects |
 | `agentify delegate <kind> "<task>"` | Shell work out to the model routed for it |

@@ -19,6 +19,20 @@ const GLOBAL_FLAGS = [
   flag("--version", { description: "Show version" }),
 ];
 
+const WEB_LOGIN_FLAGS = [
+  flag("--login", { description: "Open the page to sign in, then stop; with --run, sign in with a script" }),
+  flag("--profile", { valueKind: "text", description: "webcmd browser profile that holds the login" }),
+];
+const WEB_LOGIN_RUN_FLAG = flag("--run", { valueKind: "path", description: "With --login: the login script" });
+const WEB_WIDTH_FLAGS = [
+  flag("--web", { description: "Desktop widths only" }),
+  flag("--mobile", { description: "Phone widths only" }),
+];
+const WEB_RUN_FLAGS = [
+  flag("--run", { valueKind: "path", description: "Run a scenario file" }),
+  flag("--allow-writes", { description: "Allow writes to hosts other than localhost" }),
+];
+
 const COMMANDS = [
   command("migrate", "Migrate saved Codex/Claude threads and context", {
     flags: [
@@ -280,6 +294,11 @@ const COMMANDS = [
   command("risk", "Score PR blast radius", {
     flags: [flag("--since", { valueKind: "text", description: "Commit or ref" })],
   }),
+  command("web-test", "Test a running web app: layout, forms and API failures", { flags: [...WEB_WIDTH_FLAGS, ...WEB_LOGIN_FLAGS, WEB_LOGIN_RUN_FLAG] }),
+  command("responsive-test", "Test a page's layout at several widths", { flags: [...WEB_WIDTH_FLAGS, ...WEB_LOGIN_FLAGS, WEB_LOGIN_RUN_FLAG] }),
+  command("form-test", "Test form validation without sending anything", { flags: [...WEB_LOGIN_FLAGS, WEB_LOGIN_RUN_FLAG] }),
+  command("api-test", "Test a page against failing or changed API responses", { flags: [...WEB_RUN_FLAGS, ...WEB_LOGIN_FLAGS] }),
+  command("crud-test", "Test create, read, update and delete", { flags: [...WEB_RUN_FLAGS, ...WEB_LOGIN_FLAGS] }),
   command("serve", "Run the MCP server over stdio"),
   command("acp", "ACP pass-through proxy to a downstream agent", {
     flags: [
@@ -365,7 +384,7 @@ const COMMANDS = [
       flag("--planned", { description: "Prune legacy planned artifacts" }),
       flag("--sessions", { description: "Prune legacy session artifacts" }),
       flag("--strays", { description: "Merge and remove stray/nested .agentify stores" }),
-      flag("--artifacts", { description: "Prune aged known skill artifact dirs (ui-eval); report unknown dirs" }),
+      flag("--artifacts", { description: "Prune aged known skill artifact dirs (ui-eval, web-test); report unknown dirs" }),
       flag("--global", { description: "Prune stale per-repo project stores in the shared cache" }),
       flag("--yes", { description: "Apply deletions for --strays/--artifacts/--global (default dry-run)" }),
       flag("--all", { description: "Include optional cleanup groups" }),
