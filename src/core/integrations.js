@@ -32,6 +32,7 @@ const SHARED_BLOCK_LINES = [
   "- `agentify query search|def|refs|callers|impacts` — structural queries over the repo index (`agentify scan` rebuilds it if stale).",
   "- `agentify risk --since <ref>` — blast radius and suggested regression tests before finishing a change.",
   "- `agentify test --since <ref> --run` — select and run only the tests the change affects.",
+  "- `agentify web-test <url>` (or `responsive-test [--web|--mobile]`, `form-test`, `api-test`, `crud-test`) — test a running web app in Chrome; `--login` first if it needs sign-in.",
   "- `agentify delegate quick|review|heavy|research|auto \"<task>\"` — route work to the best-fit model (`--write` to apply edits, `review --diff <ref>` for a cross-vendor review, `route explain` to preview the route).",
   "- Routing profiles: pass `--profile cost|performance` ONLY when the user explicitly asks to optimize for cost or correctness; never infer one from urgency or task wording.",
   "- `agentify workflow install|list` — issue-board workflows (GitHub/GitLab/Azure DevOps): triage, pick up an item, implement in a worktree, raise a draft PR.",

@@ -53,6 +53,7 @@ export async function printHelp() {
     `    ${c("query")}           ${d("Query the repository index (owner, deps, changed, def, refs, callers, impacts)")}`,
     `    ${c("risk")}            ${d("Score PR blast radius and recommend regression tests")}`,
     `    ${c("test")}            ${d("Select and run only the tests affected by a change (--since, --run)")}`,
+    `    ${c("web-test")}        ${d("Test a running web app in Chrome: web-test, responsive-test (--web, --mobile), form-test, api-test, crud-test <url> (--login, --run)")}`,
     `    ${c("serve")}           ${d("MCP server over stdio: ctx/query/risk/test tools for any MCP-capable agent")}`,
     `    ${c("acp")}             ${d("Agent Client Protocol pass-through proxy to a downstream agent (--provider, --command)")}`,
     `    ${c("stats")}           ${d("Machine-wide invocations plus session and delegation usage (--days)")}`,
@@ -149,6 +150,11 @@ export async function handleFastPath(args) {
     if (parseArgs(args)._[0] === "sessions") {
       const { SESSIONS_HELP } = await import("./cli-sessions.js");
       process.stdout.write(SESSIONS_HELP);
+      return true;
+    }
+    const { WEB_TEST_COMMANDS, WEB_TEST_HELP } = await import("./cli-webtest.js");
+    if (WEB_TEST_COMMANDS.has(parseArgs(args)._[0])) {
+      process.stdout.write(WEB_TEST_HELP);
       return true;
     }
     await printHelp();

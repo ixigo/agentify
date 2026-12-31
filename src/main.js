@@ -93,6 +93,7 @@ import { STATUS_BUDGET, agentifyOwnedNames, formatBytes, measureStore } from "./
 import { generateCompletionScript, printCompletionValues } from "./core/completion.js";
 import { buildSkillInstallHint, installAllBuiltinSkills, installBuiltinSkill, listBuiltinSkills } from "./core/skills.js";
 import { printHelp } from "./core/cli-fast-paths.js";
+import { WEB_TEST_COMMANDS } from "./core/cli-webtest.js";
 import { checkForUpdate, resolveVersionString } from "./core/version.js";
 import { resolveAgentifyPaths } from "./core/project-store.js";
 import { writePrivateText } from "./core/fs.js";
@@ -557,6 +558,12 @@ export async function runCli(argv, _runtime = {}) {
   if (command === "sessions") {
     const { runSessionsCommand } = await import("./core/cli-sessions.js");
     await runSessionsCommand(args, _runtime);
+    return;
+  }
+
+  if (WEB_TEST_COMMANDS.has(command)) {
+    const { runWebTestCommand } = await import("./core/cli-webtest.js");
+    await runWebTestCommand(command, args, _runtime);
     return;
   }
 

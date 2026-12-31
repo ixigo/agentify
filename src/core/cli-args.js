@@ -51,6 +51,11 @@ const BOOLEAN_FLAGS = new Set([
   "keepWorktrees",
   "noCommit",
   "ui",
+  // web tests
+  "web",
+  "mobile",
+  "login",
+  "allowWrites",
 ]);
 
 // Flags that may appear multiple times; repeats accumulate into an array

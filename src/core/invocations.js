@@ -12,10 +12,10 @@ const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_WINDOW_DAYS = 30;
 
 const TOP_LEVEL_COMMANDS = new Set([
-  "acp", "analyze", "check", "clean", "completion", "ctx", "delegate",
-  "doctor", "eval", "help", "hooks", "install", "loop", "migrate", "models", "query",
-  "review", "risk", "route", "run", "scan", "serve", "sessions", "skill", "stats", "status",
-  "test", "uninstall", "up", "value", "version", "workflow",
+  "acp", "analyze", "api-test", "check", "clean", "completion", "crud-test", "ctx", "delegate",
+  "doctor", "eval", "form-test", "help", "hooks", "install", "loop", "migrate", "models", "query",
+  "responsive-test", "review", "risk", "route", "run", "scan", "serve", "sessions", "skill", "stats", "status",
+  "test", "uninstall", "up", "value", "version", "web-test", "workflow",
 ]);
 
 const SUBCOMMANDS = new Map([

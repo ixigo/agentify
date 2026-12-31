@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Test a web app · Agentify</title>
+  <meta name="description" content="Test a running web app by URL: responsive layout for web and mobile, form validation, API failures, CRUD and pages behind an OTP login. Step by step, from install to first result.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="bento.css">
+</head>
+<body data-root="../" data-page="guides">
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav gut" id="nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><span class="logo" aria-hidden="true"></span>Agentify</a>
+    <nav class="links" aria-label="Main">
+      <a href="usage.html" data-page="how">How it works</a>
+      <a href="proof.html" data-page="proof">Proof</a>
+      <a href="migrate.html" data-page="guides">Guides</a>
+      <a href="reference.html" data-page="reference">Reference</a>
+      <a href="https://github.com/ixigo/agentify">GitHub</a>
+    </nav>
+    <div class="spacer"></div>
+    <button class="kbtn" type="button" id="openPal" aria-label="Search (Ctrl K)"><span>Search</span><kbd id="kbdHint">Ctrl K</kbd></button>
+    <a class="cta" href="../index.html#install">Install</a>
+    <button class="menu" type="button" id="menuBtn" aria-expanded="false">Menu</button>
+  </div>
+</header>
+
+<main class="view gut" id="main">
+  <div class="wrap">
+    <div class="phead">
+      <span class="crumb"><a href="../index.html">Home</a> / Guides / Test a web app</span>
+      <h1>Test any web app by its URL.</h1>
+      <p>Layout on web and mobile, form validation, API failures and create, read, update, delete, in a real Chrome. Start from nothing and have a first result in six steps.</p>
+    </div>
+
+    <div class="guide">
+      <aside class="gnav" aria-label="Guides">
+        <span class="eyebrow">Guides</span>
+        <a href="migrate.html">Switch tools</a>
+        <a href="workflow-gh.html">Board to PR</a>
+        <a href="web-test.html" aria-current="page">Test a web app</a>
+        <a href="config.html">Tune it</a>
+        <a href="analyze.html">See your usage</a>
+        <a href="../skill-catalog.html">Skills</a>
+      </aside>
+
+      <div class="gsteps">
+        <div class="gstep"><span class="n">01 · Install</span><h3>Get Agentify and webcmd</h3><p>You need Node.js 22+, Git and Google Chrome. webcmd is the tool that drives Chrome.</p><div class="install"><span id="w1">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash</span><button class="copy" type="button" data-copy="w1">Copy</button></div><div class="install"><span id="w2">npm install -g @agentrhq/webcmd</span><button class="copy" type="button" data-copy="w2">Copy</button></div></div>
+        <div class="gstep"><span class="n">02 · Check</span><h3>Make sure both work</h3><p>The first should end with “Everything looks good!”. The second should start with “Usage: agentify &lt;command&gt; &lt;url&gt;”.</p><div class="install"><span id="w3">webcmd doctor</span><button class="copy" type="button" data-copy="w3">Copy</button></div><div class="install"><span id="w4">agentify web-test --help</span><button class="copy" type="button" data-copy="w4">Copy</button></div></div>
+        <div class="gstep"><span class="n">03 · Set up</span><h3>Add it to your project</h3><p>This tells Claude about the commands and installs the <code>web-test</code> skill.</p><div class="install"><span id="w5">cd /path/to/your/app</span><button class="copy" type="button" data-copy="w5">Copy</button></div><div class="install"><span id="w6">agentify install</span><button class="copy" type="button" data-copy="w6">Copy</button></div><div class="install"><span id="w7">agentify skill install web-test --provider claude --scope project</span><button class="copy" type="button" data-copy="w7">Copy</button></div></div>
+        <div class="gstep"><span class="n">04 · Try it</span><h3>Run a first test on a demo app</h3><p>No setup needed. It finds a real problem on this page:</p><div class="install"><span id="w8">agentify responsive-test https://demo.playwright.dev/todomvc --mobile</span><button class="copy" type="button" data-copy="w8">Copy</button></div></div>
+        <div class="mini">
+        <span class="ln">responsive (mobile only): <span class="r">FAILED</span> (3 checks)</span>
+        <span class="ln">  <span class="r">FAIL</span>  320px  viewport-meta: No width=device-width viewport tag, so phones show the zoomed-out desktop page</span>
+        <span class="ln">  <span class="d">...</span></span>
+        <span class="ln">  3 screenshot(s)</span>
+        <span class="ln"><span class="d">Report: .../.agentify/web-test/&lt;run&gt;/report.json</span></span>
+      </div>
+        <div class="callout"><b>FAILED means the test worked and found a problem in the page.</b> <code>FAIL</code> lines are problems, <code>warn</code> lines need a look, and screenshots are saved next to the report.</div>
+        <div class="gstep"><span class="n">05 · Your app</span><h3>Test your own app</h3><p>Start your app, then use its URL. This checks layout, forms and API failures together.</p><div class="install"><span id="w9">agentify web-test http://localhost:3000</span><button class="copy" type="button" data-copy="w9">Copy</button></div></div>
+        <div class="gstep"><span class="n">06 · Ask</span><h3>Or just ask Claude</h3><p>Open Claude Code in the project and say what you want. Claude picks the command, writes a script if one is needed, and reports what it found.</p></div>
+        <div class="cards">
+          <div class="card"><span class="eyebrow">Mobile</span><p>“Test http://localhost:3000 on mobile only”</p></div>
+          <div class="card"><span class="eyebrow">Forms</span><p>“Check the form validation on http://localhost:3000/signup”</p></div>
+          <div class="card"><span class="eyebrow">CRUD</span><p>“Run a CRUD test on http://localhost:3000/products”</p></div>
+          <div class="card"><span class="eyebrow">API</span><p>“What does http://localhost:3000/orders show when the orders API returns 500 or an empty list?”</p></div>
+        </div>
+
+        <div class="prose" id="commands">
+          <h2>Every test</h2>
+          <p>Exit codes: 0 passed, 1 problems found, 2 could not test. A page with nothing to test is never reported as a pass.</p>
+        </div>
+        <div class="tw stack"><table>
+          <thead><tr><th>Test</th><th>Command</th><th>What it checks</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Layout, full range</th><td data-label="Command"><code>agentify responsive-test &lt;url&gt;</code></td><td data-label="What it checks">320, 375, 768, 1024 and 1440px, with screenshots</td></tr>
+            <tr><th scope="row">Web only</th><td data-label="Command"><code>agentify responsive-test &lt;url&gt; --web</code></td><td data-label="What it checks">1024, 1280, 1440 and 1920px</td></tr>
+            <tr><th scope="row">Mobile only</th><td data-label="Command"><code>agentify responsive-test &lt;url&gt; --mobile</code></td><td data-label="What it checks">320, 375 and 414px</td></tr>
+            <tr><th scope="row">Forms</th><td data-label="Command"><code>agentify form-test &lt;url&gt;</code></td><td data-label="What it checks">Bad input in every form; submitted data is stopped before it reaches the server</td></tr>
+            <tr><th scope="row">API failures</th><td data-label="Command"><code>agentify api-test &lt;url&gt;</code></td><td data-label="What it checks">Each API call as 500, 401, offline, slow, empty and with null fields</td></tr>
+            <tr><th scope="row">Your own API responses</th><td data-label="Command"><code>agentify api-test &lt;url&gt; --run cases.js</code></td><td data-label="What it checks">The page with responses you change</td></tr>
+            <tr><th scope="row">CRUD</th><td data-label="Command"><code>agentify crud-test &lt;url&gt; --run crud.js</code></td><td data-label="What it checks">Create, read, update and delete, checked after a reload</td></tr>
+            <tr><th scope="row">Everything but CRUD</th><td data-label="Command"><code>agentify web-test &lt;url&gt;</code></td><td data-label="What it checks">Layout, forms and API failures together</td></tr>
+          </tbody>
+        </table></div>
+
+        <div class="prose" id="crud">
+          <h2>Example: create, read, update, delete</h2>
+          <p>Save this as <code>crud.js</code>. <code>marker</code> is a unique name, so only the test's own record is touched.</p>
+        </div>
+<pre class="block" tabindex="0">const row = () =&gt; page.getByRole("listitem").filter({ hasText: marker });
+
+await step("create", async () =&gt; {
+  await page.getByPlaceholder("What needs to be done?").fill(marker);
+  await page.keyboard.press("Enter");
+  await row().waitFor();
+});
+cleanup("test item", async () =&gt; {
+  await reload();
+  if (await row().count()) {
+    await row().hover();
+    await row().getByRole("button", { name: "Delete" }).click();
+  }
+});
+await step("read after reload", async () =&gt; {
+  await reload();
+  check(await row().count() === 1, "the new item is gone after a reload");
+});
+await step("update", async () =&gt; {
+  await row().getByRole("checkbox").check();
+  await reload();
+  check(await row().getByRole("checkbox").isChecked(), "the change was not saved");
+});
+await step("delete", async () =&gt; {
+  await row().hover();
+  await row().getByRole("button", { name: "Delete" }).click();
+  await reload();
+  check(await row().count() === 0, "the item came back after a reload");
+});</pre>
+        <div class="install"><span id="w10">agentify crud-test https://demo.playwright.dev/todomvc --run crud.js --allow-writes</span><button class="copy" type="button" data-copy="w10">Copy</button></div>
+        <div class="callout"><b><code>--allow-writes</code> is needed on any site that is not localhost.</b> This demo keeps its data in your browser. On a real site, use it only where changing data is safe, never on production.</div>
+
+        <div class="prose" id="api">
+          <h2>Example: change an API response</h2>
+          <p>Save this as <code>cases.js</code> and adjust the URL pattern and texts to your app. The real server is not changed.</p>
+        </div>
+<pre class="block" tabindex="0">await step("missing price", async () =&gt; {
+  await mock("**/api/items", { edit: (data) =&gt; { data.items[0].price = null; return data; } });
+  await reload();
+  check(await page.getByText("Price unavailable").isVisible(), "no fallback for a missing price");
+});
+await step("server error", async () =&gt; {
+  await mock("**/api/items", { status: 500 });
+  await reload();
+  check(await page.getByText("Something went wrong").isVisible(), "no error message");
+});</pre>
+        <div class="install"><span id="w11">agentify api-test http://localhost:3000 --run cases.js</span><button class="copy" type="button" data-copy="w11">Copy</button></div>
+
+        <div class="prose" id="login">
+          <h2>Pages behind a login</h2>
+          <p>Sign in once in the window that opens, then test with the same <code>--profile</code>. Agentify does not store your password.</p>
+        </div>
+        <div class="install"><span id="w12">agentify web-test https://staging.example.com/account --login --profile myapp</span><button class="copy" type="button" data-copy="w12">Copy</button></div>
+        <div class="install"><span id="w13">agentify web-test https://staging.example.com/account --profile myapp</span><button class="copy" type="button" data-copy="w13">Copy</button></div>
+
+        <div class="prose" id="otp">
+          <h2>OTP login</h2>
+          <p>If the code arrives by SMS or email, type it in that window. If an API returns it, which is common on staging, save this as <code>login.js</code> and let the script sign in:</p>
+        </div>
+<pre class="block" tabindex="0"><span class="d">// login.js</span>
+await page.getByLabel("Mobile").fill(env("PHONE")); // AGENTIFY_LOGIN_PHONE
+const code = await otp({
+  send: () =&gt; page.getByRole("button", { name: "Send OTP" }).click(),
+  from: "**/api/send-otp", // the page's own call returns the code
+<span class="d">  // or a backend API:</span>
+<span class="d">  // from: { url: "https://staging.example.com/test/otp?phone=" + env("PHONE"), headers: { "x-api-key": env("KEY") } },</span>
+<span class="d">  // pick: (data) =&gt; data.result.code, // when the field is not called otp</span>
+});
+await page.getByLabel("OTP").fill(code);
+await page.getByRole("button", { name: "Verify" }).click();</pre>
+<pre class="block" tabindex="0">export AGENTIFY_LOGIN_PHONE=...
+agentify web-test https://staging.example.com/account --login --run login.js --profile myapp
+agentify web-test https://staging.example.com/account --profile myapp</pre>
+        <div class="callout"><b>Use a test account on a test environment.</b> The script can send real SMS messages and write to any site. If a production API returns the OTP, treat it as a security hole.</div>
+
+        <div class="prose"><h2>If something's off</h2></div>
+        <details><summary>“agentify web-test --help” shows the general help</summary><p>Your version is older than this feature (0.6.0 does not have it). Run the install line again. Until a newer release is out, install the latest code: <code style="overflow-wrap:anywhere">curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | AGENTIFY_REF=main bash</code></p></details>
+        <details><summary>“webcmd is not installed or not on PATH”</summary><p>Repeat step 1, open a new terminal, then run <code>webcmd doctor</code>.</p></details>
+        <details><summary>“Sign-in needed”</summary><p>Run the <code>--login</code> command it prints, sign in, then run the test again.</p></details>
+        <details><summary>NOT-TESTED</summary><p>The page has no form, or makes no API call from the browser. Try the page that does.</p></details>
+        <details><summary>“This scenario would change data on a site that is not localhost”</summary><p>Add <code>--allow-writes</code>, only on a safe test site.</p></details>
+
+        <div class="next"><a href="workflow-gh.html">← Board to PR</a><a href="https://github.com/ixigo/agentify/blob/main/docs/usage.md#testing-a-web-app-agentify-web-test">Full details on GitHub ↗</a></div>
+      </div>
+    </div>
+
+    <footer><span>Agentify · <a href="https://github.com/ixigo/agentify">github.com/ixigo/agentify</a> · MIT</span><span>For Claude Code and Codex on a subscription plan</span></footer>
+  </div>
+</main>
+
+<div class="pal-back" id="palBack" hidden>
+  <div class="pal" role="dialog" aria-modal="true" aria-label="Search">
+    <input id="palIn" type="text" placeholder="Jump to a page or command…" autocomplete="off" aria-controls="palList">
+    <ul id="palList" role="listbox"></ul>
+    <div class="foot"><span>↑↓ move</span><span>↵ open</span><span>esc close</span></div>
+  </div>
+</div>
+<script src="bento.js"></script>
+</body>
+</html>

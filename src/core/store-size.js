@@ -5,11 +5,12 @@ import { resolveLocalAgentifyPaths } from "./project-store.js";
 
 // Top-level directories under `.agentify/` that this repo's SKILLS write and
 // agentify therefore knows how to prune by age. `ui-eval/` is written by the
-// bundled `ui-screenshot-eval` skill (skills/ui-screenshot-eval/SKILL.md). The
+// bundled `ui-screenshot-eval` skill (skills/ui-screenshot-eval/SKILL.md);
+// `web-test/` holds one directory per `agentify web-test` run. The
 // issue also mentions `visual/`, but nothing on this branch — no command, no
 // bundled skill — references a `visual/` directory, so it is deliberately left
 // OUT and will be reported as "unknown" rather than pruned.
-export const KNOWN_SKILL_ARTIFACT_DIRS = new Set(["ui-eval"]);
+export const KNOWN_SKILL_ARTIFACT_DIRS = new Set(["ui-eval", "web-test"]);
 
 // Names the code writes directly under `.agentify/` that are NOT basenames of
 // resolveLocalAgentifyPaths: eval run artifacts (config.eval → `.agentify/evals`),

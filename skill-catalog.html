@@ -42,6 +42,7 @@
         <span class="eyebrow">Guides</span>
         <a href="pages/migrate.html">Switch tools</a>
         <a href="pages/workflow-gh.html">Board to PR</a>
+        <a href="pages/web-test.html">Test a web app</a>
         <a href="pages/config.html">Tune it</a>
         <a href="pages/analyze.html">See your usage</a>
         <a href="skill-catalog.html" aria-current="page">Skills</a>
@@ -285,6 +286,13 @@
       why: "Figma-to-code work needs both design metadata and local component conventions before visual eval is useful.",
       helps: "Uses cached Figma node metadata plus the supplied picture, ranks matching local components, writes a plan, then hands off to ui-screenshot-eval.",
       invoke: "figma-ui-build <figma-url> + node picture", tags: ["figma", "frontend", "visual"] },
+    { name: "web-test", cat: "ui",
+      short: "Test a running web app by URL: layout, forms, API failures and CRUD, including pages behind a login.",
+      needs: "webcmd · Google Chrome",
+      when: "Someone asks to test an app URL, check it on mobile or desktop, or test forms, CRUD or changed API responses.",
+      why: "Building without errors does not show how the page behaves in a browser.",
+      helps: "Picks the right agentify web test, writes a scenario when one is needed, and reports findings with screenshots.",
+      invoke: "web-test http://localhost:3000", tags: ["testing", "responsive", "crud", "forms", "otp"] },
     { name: "ui-screenshot-eval", cat: "ui",
       short: "Playwright screenshots around a stable UI anchor.",
       needs: "frontend app URL, Playwright, screenshot/Figma reference or before/after target",

@@ -506,6 +506,184 @@ In a TTY the picker binds Enter to resume, `f` to fork, `p` to print the command
 
 Resume commands use documented CLI surfaces (`claude --resume`, `codex resume`, `codex fork`). Per-provider template overrides via the `sessions.resume.<provider>` config key are not yet wired, because the command dispatches before config load.
 
+## Testing a web app: agentify web-test
+
+**Why:** an agent that changes a web app needs to see how it behaves, not only whether it builds. These commands drive a real Chrome through `webcmd` (`webcmd doctor` must be green) and return findings an agent can act on.
+
+### From scratch, step by step
+
+You need Node.js 22+, Git and Google Chrome.
+
+**1. Install Agentify and webcmd** (webcmd is what drives Chrome):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | bash
+npm install -g @agentrhq/webcmd
+```
+
+**2. Check both:**
+
+```bash
+webcmd doctor             # should end with "Everything looks good!"
+agentify web-test --help  # should start with "Usage: agentify <command> <url>"
+```
+
+If the second command prints the general Agentify help instead, your version is older than this feature (0.6.0 does not have it). Upgrade by running the install line again; until a newer release is out, put the latest code on your machine with `curl -fsSL https://raw.githubusercontent.com/ixigo/agentify/main/install.sh | AGENTIFY_REF=main bash`.
+
+**3. Set up your project**, so Claude knows the commands:
+
+```bash
+cd /path/to/your/app
+agentify install
+agentify skill install web-test --provider claude --scope project
+```
+
+**4. Run a first test.** This public demo app needs no setup:
+
+```bash
+agentify responsive-test https://demo.playwright.dev/todomvc --mobile
+```
+
+```text
+responsive (mobile only): FAILED (3 checks)
+  FAIL  320px  viewport-meta: No width=device-width viewport tag, so phones show the zoomed-out desktop page
+  ...
+  3 screenshot(s)
+Report: .../.agentify/web-test/<run>/report.json
+```
+
+`FAILED` means the test worked and found a problem in the page. `FAIL` lines are problems, `warn` lines need a look, and the screenshots are next to the report.
+
+**5. Test your own app.** Start it, then use its URL:
+
+```bash
+agentify web-test http://localhost:3000
+```
+
+**6. Or ask Claude.** Open Claude Code in the project and say what you want:
+
+- "Test http://localhost:3000 on mobile only"
+- "Check the form validation on http://localhost:3000/signup"
+- "Run a CRUD test on http://localhost:3000/products"
+- "What does http://localhost:3000/orders show when the orders API returns 500 or an empty list?"
+- "Test https://staging.example.com/account, it needs an OTP login"
+
+Claude picks the command, writes the CRUD, API or login script when one is needed, and reports what it found.
+
+#### Example: create, read, update, delete
+
+Save this as `crud.js`. `marker` is a unique name, so only the test's own record is touched:
+
+```js
+const row = () => page.getByRole("listitem").filter({ hasText: marker });
+
+await step("create", async () => {
+  await page.getByPlaceholder("What needs to be done?").fill(marker);
+  await page.keyboard.press("Enter");
+  await row().waitFor();
+});
+cleanup("test item", async () => {
+  await reload();
+  if (await row().count()) {
+    await row().hover();
+    await row().getByRole("button", { name: "Delete" }).click();
+  }
+});
+await step("read after reload", async () => {
+  await reload();
+  check(await row().count() === 1, "the new item is gone after a reload");
+});
+await step("update", async () => {
+  await row().getByRole("checkbox").check();
+  await reload();
+  check(await row().getByRole("checkbox").isChecked(), "the change was not saved");
+});
+await step("delete", async () => {
+  await row().hover();
+  await row().getByRole("button", { name: "Delete" }).click();
+  await reload();
+  check(await row().count() === 0, "the item came back after a reload");
+});
+```
+
+```bash
+agentify crud-test https://demo.playwright.dev/todomvc --run crud.js --allow-writes
+# crud: PASSED (4 checks)
+```
+
+`--allow-writes` is needed because the site is not localhost. This demo keeps its data in your browser; on a real site, use it only where changing data is safe.
+
+#### Example: a page behind a login
+
+```bash
+# 1. Without a login the test stops: "Sign-in needed", exit code 2
+agentify responsive-test https://the-internet.herokuapp.com/secure
+
+# 2. A browser window opens. Sign in there (this practice site shows its test login on the page)
+agentify responsive-test https://the-internet.herokuapp.com/secure --login --profile demo
+
+# 3. Test the page as a signed-in user
+agentify responsive-test https://the-internet.herokuapp.com/secure --profile demo
+```
+
+For an OTP that an API returns, see "OTP sign-in" below.
+
+#### If something goes wrong
+
+| You see | Do this |
+| --- | --- |
+| `webcmd is not installed or not on PATH` | Repeat step 1, then `webcmd doctor` |
+| `Sign-in needed` | Run the `--login` command it prints, sign in, then run the test again |
+| `NOT-TESTED` | The page has no form, or makes no API call from the browser. Try the page that does |
+| `This scenario would change data on a site that is not localhost` | Add `--allow-writes`, only on a safe test site |
+
+### Commands
+
+```bash
+agentify responsive-test <url>            # 320, 375, 768, 1024, 1440px
+agentify responsive-test <url> --web      # desktop only: 1024, 1280, 1440, 1920px
+agentify responsive-test <url> --mobile   # phones only: 320, 375, 414px
+agentify form-test <url>                  # bad input in every form
+agentify api-test <url>                   # each API call as 500, 401, offline, slow, empty, null fields
+agentify web-test <url>                   # the three above together (--web/--mobile also work)
+agentify crud-test <url>                  # list the page's buttons, fields and API calls
+agentify crud-test <url> --run crud.js    # run a create/read/update/delete scenario
+agentify api-test <url> --run cases.js    # run your own changed API responses
+```
+
+**Exit codes:** 0 passed, 1 problems found, 2 could not test. A page with no forms or no API calls is "not tested", never a pass. Reports and screenshots go to `.agentify/web-test/<run>/`, which Git ignores.
+
+**Sites that need sign-in:** run `agentify web-test <url> --login --profile myapp`, sign in yourself in the window that opens, then run any test with `--profile myapp`. Agentify does not store the password. Use one profile per role. If the login has expired and the site redirects to sign-in, the test stops with exit code 2 instead of testing the sign-in page. A login kept only in `sessionStorage` belongs to one tab and is not reused.
+
+**OTP sign-in:** type the code in that window, or let a script do it when an API returns the code (common on staging):
+
+```js
+// login.js
+await page.getByLabel("Mobile").fill(env("PHONE")); // AGENTIFY_LOGIN_PHONE
+const code = await otp({
+  send: () => page.getByRole("button", { name: "Send OTP" }).click(),
+  from: "**/api/send-otp", // the page's own call returns the code
+  // or a backend API:
+  // from: { url: "https://staging.example.com/test/otp?phone=" + env("PHONE"), headers: { "x-api-key": env("KEY") } },
+  // pick: (data) => data.result.code, // when the field is not called otp
+});
+await page.getByLabel("OTP").fill(code);
+await page.getByRole("button", { name: "Verify" }).click();
+```
+
+```bash
+export AGENTIFY_LOGIN_PHONE=...
+agentify web-test <url> --login --run login.js --profile myapp
+```
+
+`otp()` finds fields such as `otp`, `otpCode` or `verificationCode` by itself. With a backend API it waits up to 30 seconds and skips the previous code. The login counts only if the sign-in wall is gone afterwards or the script's own `check(condition, message)` passed. Phone numbers, keys and codes are left out of error messages. The script can send writes to any host, so use a test account.
+
+**What gets sent:** `form-test` stops writes and page navigations from the moment it submits a form. Requests the page makes while loading still go through, as on a normal visit. Scenarios can write only to localhost unless you pass `--allow-writes`; this is checked on each request, so a localhost page cannot change data in a remote API either.
+
+**Scenarios** are the body of an async JavaScript function using Playwright's `page`, plus `step(name, fn)`, `check(condition, message)`, `mock(urlPattern, answer)`, `reload()`, `cleanup(name, fn)`, `marker` (a unique name for test records) and `url`. See the `web-test` skill for examples.
+
+**Limits:** Chrome only. Mobile means screen width, not touch or a phone's user agent. API changes cannot affect data rendered on the server. `form-test` reads rules from the page's HTML (`required`, `type`, `min`, `max`, `minlength`, `pattern`), so rules that exist only in JavaScript need a scenario.
+
 ## Model routing
 
 Install writes a `models.routes` table into `.agentify.yaml` mapping kinds of work to models. The agent (or you) can shell tasks out:
@@ -710,11 +888,11 @@ agentify doctor              # toolchain + provider CLI readiness
 agentify status              # integrations, context, and .agentify store size + breakdown
 agentify clean --dry-run     # preview pruning of stale run artifacts
 agentify clean --all         # prune legacy planned/session artifacts too
-agentify clean --artifacts   # dry-run: aged skill artifacts (ui-eval); --yes to delete
+agentify clean --artifacts   # dry-run: aged artifacts (ui-eval, web-test); --yes to delete
 agentify clean --global      # dry-run: stale per-repo stores in ~/.cache/agentify; --yes to delete
 ```
 
-`agentify status` reports the `.agentify/` store size with a per-top-level-entry breakdown — each labelled agentify-owned, skill artifact, or unknown — and warns once the total passes `cleanup.warnStoreSizeMb` (default 500). Sizes are logical bytes (the sum of file sizes, `st.size`), which can be below `du`'s block usage on a tree of many small files. To stay responsive on a multi-GB store, `status` shares a short time budget fairly across top-level entries (walked concurrently): an entry it could not finish is shown as a lower bound (`≥ 28.2 MB`) or `not measured`, the total reads `at least X`, and a line points at `clean --artifacts` for exact sizes. `clean --artifacts` and `clean --global` always walk fully, so their sizes are exact. `clean --artifacts` prunes per-task-key directories under known skill artifact dirs (`ui-eval/`) older than `cleanup.artifactMaxAgeDays` (default 14) and reports unknown directories without ever deleting them; a directory it could not fully measure is never deleted. `clean --global` lists per-repo project stores in the shared cache whose repo is gone or that are unused for `cleanup.globalMaxAgeDays` (default 90). `--strays`, `--artifacts`, and `--global` are dry-run by default; pass `--yes` to apply. `--all` covers only the legacy planned/session groups, never skill artifacts.
+`agentify status` reports the `.agentify/` store size with a per-top-level-entry breakdown — each labelled agentify-owned, skill artifact, or unknown — and warns once the total passes `cleanup.warnStoreSizeMb` (default 500). Sizes are logical bytes (the sum of file sizes, `st.size`), which can be below `du`'s block usage on a tree of many small files. To stay responsive on a multi-GB store, `status` shares a short time budget fairly across top-level entries (walked concurrently): an entry it could not finish is shown as a lower bound (`≥ 28.2 MB`) or `not measured`, the total reads `at least X`, and a line points at `clean --artifacts` for exact sizes. `clean --artifacts` and `clean --global` always walk fully, so their sizes are exact. `clean --artifacts` prunes per-task-key directories under known artifact dirs (`ui-eval/`, `web-test/`) older than `cleanup.artifactMaxAgeDays` (default 14) and reports unknown directories without ever deleting them; a directory it could not fully measure is never deleted. `clean --global` lists per-repo project stores in the shared cache whose repo is gone or that are unused for `cleanup.globalMaxAgeDays` (default 90). `--strays`, `--artifacts`, and `--global` are dry-run by default; pass `--yes` to apply. `--all` covers only the legacy planned/session groups, never skill artifacts.
 
 ## Shell completion
 
@@ -745,7 +923,7 @@ cleanup:
   keepRuns: 20
   maxRunAgeDays: 14
   warnStoreSizeMb: 500    # agentify status warns above this store size
-  artifactMaxAgeDays: 14  # clean --artifacts retention for ui-eval/ task dirs
+  artifactMaxAgeDays: 14  # clean --artifacts retention for ui-eval/ and web-test/ dirs
   globalMaxAgeDays: 90    # clean --global retention for unused shared-cache stores
 ```
 

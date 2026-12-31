@@ -151,6 +151,12 @@ const BUILTIN_SKILLS = [
       "Drive UI implementation with Playwright screenshots, stable data-testid anchors, and visual iteration against a screenshot or Figma reference.",
   },
   {
+    name: "web-test",
+    aliases: ["crud-test", "responsive-test", "form-test", "api-test"],
+    description:
+      "Test a running web app by URL in Chrome: responsive layout, form validation, API failures and changed responses, and create/read/update/delete flows, including sites that need sign-in.",
+  },
+  {
     name: "to-issues",
     aliases: [],
     description:
